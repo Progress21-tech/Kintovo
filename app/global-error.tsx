@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { retryHandler, useReportError, type ErrorBoundaryProps } from "@/components/ErrorFallback";
 
-export default function GlobalError({ error, unstable_retry }: { error: Error & { digest?: string }; unstable_retry: () => void }) {
-  useEffect(() => {
-    console.error("Root application render failed", { digest: error.digest });
-  }, [error]);
+export default function GlobalError(props: ErrorBoundaryProps) {
+  const { error } = props;
+  useReportError(error, "Root application render");
 
   return (
     <html lang="en">
@@ -15,7 +14,7 @@ export default function GlobalError({ error, unstable_retry }: { error: Error & 
           <h1 style={{ fontWeight: 400, letterSpacing: "-0.02em" }}>We couldn’t load this page.</h1>
           <p style={{ color: "#68716c" }}>Please try again. If the problem continues, return to the site later.</p>
           {error.digest && <p>Reference: {error.digest}</p>}
-          <button onClick={() => unstable_retry()} style={{ padding: "12px 18px", border: 0, borderRadius: 5, background: "#e45a3d", color: "#ffffff", cursor: "pointer", fontWeight: 500 }}>Try again</button>
+          <button onClick={retryHandler(props)} style={{ padding: "12px 18px", border: 0, borderRadius: 5, background: "#e45a3d", color: "#ffffff", cursor: "pointer", fontWeight: 500 }}>Try again</button>
         </main>
       </body>
     </html>

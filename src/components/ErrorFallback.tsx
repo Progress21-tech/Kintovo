@@ -1,0 +1,40 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect } from "react";
+
+export type ErrorBoundaryProps = {
+  error: Error & { digest?: string };
+  // Next.js 16.3+ passes `retry`; earlier 16.x releases passed `unstable_retry`, and all
+  // versions pass `reset`. Accept each so a framework upgrade cannot break "Try again".
+  retry?: () => void;
+  unstable_retry?: () => void;
+  reset?: () => void;
+};
+
+export function retryHandler({ retry, unstable_retry, reset }: ErrorBoundaryProps) {
+  const fn = retry ?? unstable_retry ?? reset;
+  return () => (fn ? fn() : window.location.reload());
+}
+
+/** Logs the failure reference to the browser console. The server log carries the same digest. */
+export function useReportError(error: ErrorBoundaryProps["error"], scope: string) {
+  useEffect(() => {
+    console.error(`[Kintovo] ${scope} failed`, { digest: error.digest, path: window.location.pathname });
+  }, [error, scope]);
+}
+
+/** Shared fallback body for route error boundaries. */
+export function ErrorFallback(props: ErrorBoundaryProps & { scope: string; homeHref: string; homeLabel: string; className?: string }) {
+  useReportError(props.error, props.scope);
+  return <div className={props.className ?? "auth-card"} role="alert">
+    <span className="auth-kicker">Something went wrong</span>
+    <h1>We couldn’t complete that request.</h1>
+    <p>Please try again. If the problem continues, share the reference below with Kintovo support so the failure can be traced.</p>
+    {props.error.digest && <p className="field-note">Reference: {props.error.digest}</p>}
+    <div className="inline-form">
+      <button className="button button-primary" onClick={retryHandler(props)}>Try again</button>
+      <Link className="button button-secondary" href={props.homeHref}>{props.homeLabel}</Link>
+    </div>
+  </div>;
+}
