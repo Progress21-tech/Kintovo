@@ -32,10 +32,11 @@ concurrency:
 
 jobs:
   propose-fix:
-    # Issues opened by the Sentry GitHub integration, or a person adding the `autofix` label.
-    if: >-
-      (github.event.action == 'opened' && github.event.issue.user.login == 'sentry-io[bot]') ||
-      (github.event.action == 'labeled' && github.event.label.name == 'autofix')
+    # PARKED (1 Dec 2026): AI automation is deferred by the owner, so this job never runs.
+    # To re-enable it, replace `false` with the condition below:
+    #   (github.event.action == 'opened' && github.event.issue.user.login == 'sentry-io[bot]') ||
+    #   (github.event.action == 'labeled' && github.event.label.name == 'autofix')
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 40
     services:
