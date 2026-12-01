@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { actionError, issueMessage } from "@/server/action-feedback";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/server/access";
@@ -31,11 +32,11 @@ export async function resolveDispute(formData: FormData) {
     assignToMe: z.string().optional(),
     confirm: z.string().optional(),
   }).safeParse(Object.fromEntries(formData.entries()));
-  if (!input.success) return;
+  if (!input.success) return actionError(issueMessage(input.error, "Choose a status and add a resolution note."));
   const dispute = await db.dispute.findUnique({ where: { id: input.data.disputeId } });
-  if (!dispute || !canTransitionDispute(dispute.status as DisputeState, input.data.status as DisputeState)) return;
+  if (!dispute || !canTransitionDispute(dispute.status as DisputeState, input.data.status as DisputeState)) return actionError("The dispute cannot move to that status from its current state.");
   // Resolution and closure are consequential and require explicit confirmation.
-  if (["RESOLVED", "CLOSED"].includes(input.data.status) && input.data.confirm !== "yes") return;
+  if (["RESOLVED", "CLOSED"].includes(input.data.status) && input.data.confirm !== "yes") return actionError("Confirm the decision before resolving or closing the dispute.");
   const parties = await partiesOf(dispute.projectId, dispute.milestoneId);
   const outcome = ["RESOLVED", "CLOSED"].includes(input.data.status);
   await db.$transaction(async (tx) => {

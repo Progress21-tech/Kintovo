@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { actionError, issueMessage } from "@/server/action-feedback";
 import { z } from "zod";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
@@ -12,16 +13,16 @@ function parseAmount(value: FormDataEntryValue | null) { const text = String(val
 export async function inviteShortlistedProfessional(formData: FormData) {
   const user = await requireUser();
   const input = z.object({ projectId: z.string().min(1), profileId: z.string().min(1), message: z.string().trim().max(1500).optional() }).safeParse({ projectId: formData.get("projectId"), profileId: formData.get("profileId"), message: formData.get("message") });
-  if (!input.success) return;
+  if (!input.success) return actionError(issueMessage(input.error, "Choose a professional to invite."));
   const project = await db.project.findUnique({ where: { id: input.data.projectId }, select: { id: true, status: true, organisationId: true } });
-  if (!project) return;
+  if (!project) return actionError("This project could not be found. Refresh the page and try again.");
   const [membership, profile] = await Promise.all([
     db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: project.organisationId, userId: user.id } } }),
     db.professionalProfile.findFirst({ where: { id: input.data.profileId, isPublished: true, trustReviews: { some: { dimension: "PORTFOLIO_SKILLS", status: "APPROVED" } } }, select: { id: true, userId: true } }),
   ]);
-  if (!membership || !canManageProjects(membership.role) || !["MATCHING", "ACTIVE"].includes(project.status) || !profile) return;
+  if (!membership || !canManageProjects(membership.role) || !["MATCHING", "ACTIVE"].includes(project.status) || !profile) return actionError("This professional cannot be invited. The project must be open and your role must allow managing it.");
   const existing = await db.engagement.findUnique({ where: { projectId_professionalProfileId: { projectId: project.id, professionalProfileId: profile.id } }, select: { id: true } });
-  if (existing) return;
+  if (existing) return actionError("This professional has already been invited to this project.");
   const engagement = await db.$transaction(async (tx) => {
     const created = await tx.engagement.create({
       data: { projectId: project.id, professionalProfileId: profile.id, createdById: user.id, status: "INVITED", message: input.data.message || null },
@@ -55,7 +56,7 @@ const proposalInput = z.object({
 export async function submitProposal(_state: { error?: string; success?: string }, formData: FormData): Promise<{ error?: string; success?: string }> {
   const user = await requireUser();
   const parsed = proposalInput.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Review the proposal terms and try again." };
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Review the proposal terms and try again.") };
   const amount = parseAmount(formData.get("amount"));
   const revisionAllowance = Number(parsed.data.revisionAllowance);
   if (amount === null || Number.isNaN(amount)) return { error: "Enter a valid whole-number proposed fee." };
@@ -114,16 +115,16 @@ export async function counterProposal(_state: { error?: string; success?: string
 export async function declineProposal(formData: FormData) {
   const user = await requireUser();
   const proposalId = z.string().min(1).safeParse(formData.get("proposalId"));
-  if (!proposalId.success) return;
+  if (!proposalId.success) return actionError("This proposal could not be found. Refresh the page and try again.");
   const proposal = await db.proposal.findUnique({ where: { id: proposalId.data }, include: { engagement: { include: { project: { select: { id: true, organisationId: true } }, professional: { select: { userId: true } } } } } });
-  if (!proposal || proposal.status !== "OPEN") return;
+  if (!proposal || proposal.status !== "OPEN") return actionError("This proposal is no longer open.");
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: proposal.engagement.project.organisationId, userId: user.id } } });
   const isBuyer = Boolean(membership && canManageProjects(membership.role));
   const isTalent = proposal.engagement.professional.userId === user.id;
-  if (!isBuyer && !isTalent) return;
+  if (!isBuyer && !isTalent) return actionError("You are not a party to this proposal.");
   const authoredByTalent = proposal.authorId === proposal.engagement.professional.userId;
   // Only the author may withdraw; only the other party may decline.
-  if (proposal.authorId !== user.id && (authoredByTalent ? !isBuyer : !isTalent)) return;
+  if (proposal.authorId !== user.id && (authoredByTalent ? !isBuyer : !isTalent)) return actionError("You cannot decline this proposal.");
   if (proposal.authorId === user.id) {
     await db.proposal.update({ where: { id: proposal.id }, data: { status: "WITHDRAWN" } });
   } else {
@@ -138,17 +139,17 @@ export async function declineProposal(formData: FormData) {
 export async function acceptProposal(formData: FormData) {
   const user = await requireUser();
   const proposalId = z.string().min(1).safeParse(formData.get("proposalId"));
-  if (!proposalId.success) return;
+  if (!proposalId.success) return actionError("This proposal could not be found. Refresh the page and try again.");
   const proposal = await db.proposal.findUnique({ where: { id: proposalId.data }, include: { engagement: { include: { project: { select: { id: true, organisationId: true } }, professional: { select: { userId: true } } } } } });
-  if (!proposal || proposal.status !== "OPEN" || proposal.authorId === user.id) return;
+  if (!proposal || proposal.status !== "OPEN" || proposal.authorId === user.id) return actionError("This proposal is no longer open, or you wrote it. The other party must accept it.");
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: proposal.engagement.project.organisationId, userId: user.id } } });
   const isBuyer = Boolean(membership && canApproveSpend(membership.role, membership.canApproveSpend));
   const isTalent = proposal.engagement.professional.userId === user.id;
   // Only the other party may accept: a colleague of the author cannot accept their own side's offer.
   const authoredByTalent = proposal.authorId === proposal.engagement.professional.userId;
-  if (authoredByTalent ? !isBuyer : !isTalent) return;
+  if (authoredByTalent ? !isBuyer : !isTalent) return actionError("Only the other party can accept this proposal.");
   const existing = await db.agreement.findFirst({ where: { engagementId: proposal.engagementId } });
-  if (existing) return;
+  if (existing) return actionError("An agreement already exists for this engagement.");
   const agreement = await db.$transaction(async (tx) => {
     const created = await tx.agreement.create({ data: {
       engagementId: proposal.engagementId, version: 1, status: "PENDING_ACCEPTANCE",
@@ -172,16 +173,16 @@ export async function acceptProposal(formData: FormData) {
 
 export async function acceptAgreement(formData: FormData) {
   const user = await requireUser();
-  if (formData.get("acceptedTerms") !== "on") return;
+  if (formData.get("acceptedTerms") !== "on") return actionError("Confirm that you have read and accept the terms.");
   const agreementId = z.string().min(1).safeParse(formData.get("agreementId"));
-  if (!agreementId.success) return;
+  if (!agreementId.success) return actionError("This agreement could not be found. Refresh the page and try again.");
   const agreement = await db.agreement.findUnique({ where: { id: agreementId.data }, include: { terms: true, engagement: { include: { project: { select: { id: true, organisationId: true } }, professional: { select: { id: true, userId: true } } } } } });
-  if (!agreement || agreement.status !== "PENDING_ACCEPTANCE") return;
+  if (!agreement || agreement.status !== "PENDING_ACCEPTANCE") return actionError("This agreement is no longer awaiting acceptance.");
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: agreement.engagement.project.organisationId, userId: user.id } } });
   const isBuyer = Boolean(membership && canApproveSpend(membership.role, membership.canApproveSpend));
   const isTalent = agreement.engagement.professional.userId === user.id;
-  if (!isBuyer && !isTalent) return;
-  if (isBuyer && agreement.buyerAcceptedAt || isTalent && agreement.talentAcceptedAt) return;
+  if (!isBuyer && !isTalent) return actionError("You are not a party to this agreement.");
+  if (isBuyer && agreement.buyerAcceptedAt || isTalent && agreement.talentAcceptedAt) return actionError("You have already accepted this agreement.");
   const now = new Date();
   await db.$transaction(async (tx) => {
     await tx.agreement.update({ where: { id: agreement.id }, data: isBuyer ? { buyerAcceptedAt: now, buyerAcceptedById: user.id } : { talentAcceptedAt: now, talentAcceptedById: user.id } });

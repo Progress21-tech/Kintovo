@@ -111,6 +111,8 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .form-alert, .form-success { margin: 0; border-radius: 4px; padding: 11px 12px; font-size: 12px; }
 .form-alert { color: #7e342e; background: #fff0ed; }
 .form-success { color: #245f56; background: #eaf5f1; }
+.action-notice { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; border: 1px solid #f0c9c2; }
+.action-notice-dismiss { border: 0; padding: 0 2px; color: inherit; background: none; font-size: 16px; line-height: 1; cursor: pointer; }
 .auth-bottom { margin-top: 24px !important; text-align: center; }
 .auth-bottom a { color: var(--accent); font-weight: 500; }
 .notice { margin-bottom: 20px; border: 1px solid var(--line); border-radius: 4px; padding: 12px; color: var(--muted); background: #fff; font-size: 12px; }

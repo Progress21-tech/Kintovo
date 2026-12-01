@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { issueMessage } from "@/server/action-feedback";
 import { z } from "zod";
 import { optionalHttpUrl } from "@/server/validation";
 import { getSessionUser } from "@/server/access";
@@ -9,8 +10,8 @@ import { privacyVersion, termsVersion } from "@/server/policies";
 
 const onboardingSchema = z.object({
   context: z.enum(["BUSINESS", "SPECIALIST", "CREATOR"]),
-  acceptTerms: z.literal("on"),
-  acceptPrivacy: z.literal("on"),
+  acceptTerms: z.literal("on", { error: "Accept the Terms of Service to continue." }),
+  acceptPrivacy: z.literal("on", { error: "Accept the Privacy Policy to continue." }),
   organisation: z.string().trim().min(2).max(120).optional(),
   website: optionalHttpUrl().optional(),
   industry: z.string().trim().max(120).optional(),
@@ -30,7 +31,7 @@ export async function completeGoogleOnboarding(_state: { error?: string }, formD
   const sessionUser = await getSessionUser();
   if (!sessionUser) redirect("/sign-in");
   const parsed = onboardingSchema.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the onboarding details." };
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Check the onboarding details.") };
   if (parsed.data.context === "BUSINESS" && !parsed.data.organisation) return { error: "Enter your organisation name." };
   const user = sessionUser;
   if (user.unavailable) redirect("/sign-in?notice=account-unavailable");

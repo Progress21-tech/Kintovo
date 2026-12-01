@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { actionError, issueMessage } from "@/server/action-feedback";
 import { z } from "zod";
 import { optionalHttpUrl } from "@/server/validation";
 import { requireUser } from "@/server/access";
@@ -25,7 +26,7 @@ export async function addPortfolioItem(_state: FormState, formData: FormData): P
     skills: z.string().max(500).optional(),
     visibility: z.enum(["PRIVATE", "PUBLIC"]),
   }).safeParse(fields);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the portfolio item." };
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Check the portfolio item.") };
   const profile = await db.professionalProfile.findUnique({ where: { userId: user.id }, select: { id: true, _count: { select: { portfolio: true } } } });
   if (!profile) return { error: "Save your specialist profile before adding portfolio items." };
   if (profile._count.portfolio >= MAX_ITEMS) return { error: `You can keep up to ${MAX_ITEMS} portfolio items.` };
@@ -56,7 +57,7 @@ export async function addPortfolioItem(_state: FormState, formData: FormData): P
 export async function setPortfolioVisibility(formData: FormData) {
   const user = await requireUser();
   const parsed = z.object({ itemId: z.string().min(1), visibility: z.enum(["PRIVATE", "PUBLIC"]) }).safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return;
+  if (!parsed.success) return actionError(issueMessage(parsed.error, "Choose a visibility setting."));
   const changed = await db.portfolioItem.updateMany({ where: { id: parsed.data.itemId, profile: { userId: user.id } }, data: { isPublic: parsed.data.visibility === "PUBLIC" } });
   if (changed.count) await db.auditLog.create({ data: { actorId: user.id, action: `PORTFOLIO_ITEM_${parsed.data.visibility}`, entityType: "PortfolioItem", entityId: parsed.data.itemId } });
   refresh();
@@ -65,9 +66,9 @@ export async function setPortfolioVisibility(formData: FormData) {
 export async function deletePortfolioItem(formData: FormData) {
   const user = await requireUser();
   const parsed = z.object({ itemId: z.string().min(1), confirm: z.literal("yes") }).safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return;
+  if (!parsed.success) return actionError("This portfolio item could not be found. Refresh the page and try again.");
   const item = await db.portfolioItem.findFirst({ where: { id: parsed.data.itemId, profile: { userId: user.id } }, include: { files: { select: { storageKey: true } } } });
-  if (!item) return;
+  if (!item) return actionError("This portfolio item could not be found. Refresh the page and try again.");
   await db.$transaction([
     db.portfolioItem.delete({ where: { id: item.id } }),
     db.auditLog.create({ data: { actorId: user.id, action: "PORTFOLIO_ITEM_DELETED", entityType: "PortfolioItem", entityId: item.id } }),

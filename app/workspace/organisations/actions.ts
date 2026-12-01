@@ -1,6 +1,7 @@
 "use server";
 
 import { createHash, randomBytes } from "node:crypto";
+import { issueMessage } from "@/server/action-feedback";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -8,7 +9,7 @@ import { z } from "zod";
 import { optionalHttpUrl } from "@/server/validation";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
-import { canAssignOrganisationRole, canInviteOrganisationMembers } from "@/server/permissions";
+import { canAssignOrganisationRole } from "@/server/permissions";
 import { sendAccountEmail } from "@/server/email";
 import { ensurePagaOrganisationAccount } from "@/server/paga-accounts";
 
@@ -29,7 +30,7 @@ export async function createOrganisation(_state: { error?: string; success?: str
   ]);
   if (professionalProfile || creatorProfile) return { error: "Specialist and creator accounts cannot create organisations. A business owner must invite you to join a business." };
   const parsed = organisationSchema.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the organisation details." };
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Check the organisation details.") };
   const organisation = await db.$transaction(async (tx) => {
     const created = await tx.organisation.create({ data: {
       name: parsed.data.name,
@@ -70,7 +71,7 @@ export async function inviteOrganisationMember(_state: { error?: string; success
     role: formData.get("role"),
     canApproveSpend: formData.get("canApproveSpend") ?? "false",
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the invitation details." };
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Check the invitation details.") };
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: parsed.data.organisationId, userId: user.id } } });
   if (!membership || !canAssignOrganisationRole(membership.role, parsed.data.role)) return { error: "Only an authorised organisation owner or administrator can invite this role." };
   if (parsed.data.canApproveSpend === "true" && membership.role !== "OWNER" && membership.role !== "ADMIN") return { error: "Only an owner or administrator can grant financial approval authority." };

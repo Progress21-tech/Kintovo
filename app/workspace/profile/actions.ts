@@ -1,6 +1,7 @@
 "use server";
 
 import { requireUser } from "@/server/access";
+import { issueMessage } from "@/server/action-feedback";
 import { allowAiRequest } from "@/server/rate-limit";
 import { db } from "@/server/db";
 import { enhanceCreatorProfile, enhanceSpecialistProfile, isScopeAiConfigured } from "@/server/scope-service";
@@ -119,7 +120,7 @@ export async function suggestCreatorProfile(rawInput: unknown) {
 export async function saveProfile(_state: { error?: string; success?: string }, formData: FormData): Promise<{ error?: string; success?: string }> {
   const user = await requireUser();
   const parsed = profileInput.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the profile details and try again." };
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Check the profile details and try again.") };
   const [existingSpecialist, existingCreator, businessMembership] = await Promise.all([
     db.professionalProfile.findUnique({ where: { userId: user.id }, select: { id: true } }),
     db.creatorProfile.findUnique({ where: { userId: user.id }, select: { id: true } }),

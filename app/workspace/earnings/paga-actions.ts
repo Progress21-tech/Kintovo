@@ -1,6 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { issueMessage } from "@/server/action-feedback";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/server/access";
@@ -71,7 +72,7 @@ export async function refreshPagaUserBalance(_state: { error?: string; success?:
 export async function savePagaBankDestination(_state: { error?: string; success?: string }, formData: FormData): Promise<{ error?: string; success?: string }> {
   const user = await requireTalentAccount();
   const parsed = z.object({ bankPublicId: z.string().uuid(), accountNumber: z.string().trim().regex(/^\d{10}$/, "Enter a 10-digit Nigerian bank account number.") }).safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the bank details." };
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Check the bank details.") };
   const account = await db.pagaAccount.findUnique({ where: { userId: user.id }, select: { status: true } });
   if (account?.status !== "ACTIVE") return { error: "Your Paga account must be active before linking a bank account." };
   try {

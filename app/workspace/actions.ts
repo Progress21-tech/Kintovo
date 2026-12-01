@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { actionError, issueMessage } from "@/server/action-feedback";
 import { z } from "zod";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
@@ -74,7 +75,7 @@ export async function createProjectBrief(_state: { error?: string }, formData: F
     budgetMax: String(raw.budgetMax ?? "").trim() || undefined,
     aiConsent: raw.aiConsent === "on",
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Review the brief fields and try again." };
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Review the brief fields and try again.") };
   const min = parseAmount(parsed.data.budgetMin);
   const max = parseAmount(parsed.data.budgetMax);
   if (Number.isNaN(min) || Number.isNaN(max)) return { error: "Enter a valid whole-number budget." };
@@ -180,7 +181,7 @@ export async function brainstormScopePlan(rawInput: unknown) {
   if (!await platformFlag("NEW_PROJECTS_ENABLED")) return { error: "New project submissions are temporarily paused." } as const;
   if (!isScopeAiConfigured()) return { error: "AI planning is not connected yet. The platform administrator needs to configure the AI provider." } as const;
   const parsed = brainstormRequestSchema.safeParse(rawInput);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the goal details and try again." } as const;
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Check the goal details and try again.") } as const;
   const user = await requireUser();
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: parsed.data.organisationId, userId: user.id } } });
   if (!membership || !canManageProjects(membership.role)) return { error: "You do not have access to plan projects for that organisation." } as const;
@@ -222,12 +223,12 @@ export async function brainstormScopePlan(rawInput: unknown) {
 export async function submitBriefForReview(formData: FormData) {
   const user = await requireUser();
   const projectId = z.string().min(1).safeParse(formData.get("projectId"));
-  if (!projectId.success) return;
+  if (!projectId.success) return actionError("This brief could not be found. Refresh the page and try again.");
   const project = await db.project.findUnique({ where: { id: projectId.data }, select: { id: true, organisationId: true, status: true } });
-  if (!project) return;
+  if (!project) return actionError("This brief could not be found. Refresh the page and try again.");
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: project.organisationId, userId: user.id } } });
-  if (!membership || !canManageProjects(membership.role)) return;
-  if (project.status !== "DRAFT") return;
+  if (!membership || !canManageProjects(membership.role)) return actionError("Your organisation role cannot submit briefs.");
+  if (project.status !== "DRAFT") return actionError("This brief has already been submitted.");
   await db.$transaction([
     db.project.update({ where: { id: project.id }, data: { status: "SUBMITTED" } }),
     db.auditLog.create({ data: { actorId: user.id, action: "PROJECT_BRIEF_SUBMITTED", entityType: "Project", entityId: project.id } }),

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { actionError, issueMessage } from "@/server/action-feedback";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/server/access";
@@ -12,7 +13,7 @@ export async function updatePlatformSetting(formData: FormData) {
   const user = await requireUser();
   if (user.platformRole !== "ADMIN") redirect("/workspace");
   const parsed = z.object({ key: z.enum(settingKeys), enabled: z.enum(["true", "false"]) }).safeParse({ key: formData.get("key"), enabled: formData.get("enabled") });
-  if (!parsed.success) return;
+  if (!parsed.success) return actionError(issueMessage(parsed.error, "Choose a valid setting."));
   await db.$transaction([
     db.platformSetting.upsert({ where: { key: parsed.data.key }, create: { key: parsed.data.key, value: parsed.data.enabled === "true", updatedById: user.id }, update: { value: parsed.data.enabled === "true", updatedById: user.id } }),
     db.auditLog.create({ data: { actorId: user.id, action: "PLATFORM_SETTING_UPDATED", entityType: "PlatformSetting", entityId: parsed.data.key, metadata: { enabled: parsed.data.enabled === "true" } } }),
@@ -25,9 +26,9 @@ export async function saveRateCeiling(formData: FormData) {
   const user = await requireUser();
   if (user.platformRole !== "ADMIN") redirect("/workspace");
   const parsed = z.object({ currency: z.enum(["NGN", "USD", "GBP", "EUR"]), level: z.enum(["LEVEL_1", "LEVEL_2", "LEVEL_3", "LEVEL_4"]), amount: z.string() }).safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return;
+  if (!parsed.success) return actionError(issueMessage(parsed.error, "Check the rate ceiling."));
   const amount = Number(parsed.data.amount);
-  if (!Number.isSafeInteger(amount) || amount < 1 || amount > 2_147_483_647) return;
+  if (!Number.isSafeInteger(amount) || amount < 1 || amount > 2_147_483_647) return actionError("Enter the rate ceiling as a whole number greater than zero.");
   await db.$transaction([
     db.rateCeiling.upsert({ where: { currency_level: { currency: parsed.data.currency, level: parsed.data.level } }, create: { currency: parsed.data.currency, level: parsed.data.level, amount, updatedById: user.id }, update: { amount, updatedById: user.id } }),
     db.auditLog.create({ data: { actorId: user.id, action: "SPECIALIST_RATE_CEILING_UPDATED", entityType: "RateCeiling", entityId: `${parsed.data.currency}_${parsed.data.level}`, metadata: { amount } } }),
@@ -40,9 +41,9 @@ export async function reviewBrief(formData: FormData) {
   const user = await requireUser();
   if (user.platformRole !== "ADMIN" && user.platformRole !== "OPERATIONS") redirect("/workspace");
   const parsed = z.object({ projectId: z.string().min(1), decision: z.enum(["MATCH", "RETURN"]), note: z.string().trim().min(4).max(1000) }).safeParse({ projectId: formData.get("projectId"), decision: formData.get("decision"), note: formData.get("note") });
-  if (!parsed.success) return;
+  if (!parsed.success) return actionError(issueMessage(parsed.error, "Choose a decision and add a review note."));
   const project = await db.project.findUnique({ where: { id: parsed.data.projectId }, select: { id: true, status: true } });
-  if (!project || !["SUBMITTED", "IN_REVIEW"].includes(project.status)) return;
+  if (!project || !["SUBMITTED", "IN_REVIEW"].includes(project.status)) return actionError("This brief is not awaiting review.");
   const status = parsed.data.decision === "MATCH" ? "MATCHING" : "DRAFT";
   await db.$transaction([
     db.project.update({ where: { id: project.id }, data: { status } }),

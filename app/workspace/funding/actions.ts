@@ -1,6 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { issueMessage } from "@/server/action-feedback";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/server/access";
@@ -16,7 +17,7 @@ const usdFundingSchema = z.object({
 export async function createUsdFundingRequest(_state: { error?: string; success?: string }, formData: FormData): Promise<{ error?: string; success?: string }> {
   const user = await requireUser();
   const parsed = usdFundingSchema.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the funding details." };
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Check the funding details.") };
 
   const membership = await db.organisationMembership.findFirst({
     where: { userId: user.id, role: { in: ["OWNER", "ADMIN"] } },

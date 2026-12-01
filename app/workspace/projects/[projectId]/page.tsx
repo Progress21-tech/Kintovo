@@ -88,7 +88,6 @@ export default async function ProjectBriefPage({ params, searchParams }: { param
 }
 
 function ProjectDelivery({ project, userId, canManage, canApprove, isTalent }: { project: ProjectData; userId: string; canManage: boolean; canApprove: boolean; isTalent: boolean }) {
-  const ownProfileId = project.engagements.find((engagement) => engagement.professional.userId === userId)?.professionalProfileId;
   const contributors = project.engagements.filter((item) => item.status === "ACTIVE").map((item) => ({ id: item.professionalProfileId, name: item.professional.user.name }));
   const visibleTasks = canManage ? project.tasks : project.tasks.filter((task) => task.assignee?.userId === userId);
   const visibleMilestones = canManage ? project.milestones : project.milestones.filter((milestone) => milestone.assignedProfile?.userId === userId);

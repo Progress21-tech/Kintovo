@@ -104,8 +104,8 @@ Not exercised in the browser: password reset and email verification (need SMTP),
 
 | Severity | Item |
 |---|---|
-| Medium | **Silent failures.** The 50 form actions that take `FormData` directly (operations, finance, trust, campaigns, delivery, engagements) contain about 146 early `return;` statements that exit without a message when validation or permission checks fail, so the button appears to do nothing. Not a crash, but users cannot tell what went wrong. Converting them to `useActionState` with an error message is the next reliability step. |
-| Medium | Validation messages from Zod are shown raw in some forms (e.g. "Too small: expected string to have >=12 characters"). |
+| Fixed 1 Dec 2026 | **Silent failures.** 131 bare `return;` guards in plain-form actions now call `actionError()` (`src/server/action-feedback.ts`), which returns the user to the same page with a message shown by `ActionNotice` in the workspace layout. The 11 remaining `return;` lines are optimistic-concurrency guards inside transactions (another user changed the record first; the refreshed page shows the current state). `src/server/action-feedback.test.ts` fails if a new bare `return;` is added. Browser-verified: message shown, page kept, dismiss, repeat failure shown again. |
+| Fixed 1 Dec 2026 | Raw Zod messages. A global Zod error map produces plain wording, and `issueMessage()` prefixes the field name ("Password must be at least 12 characters."). Schema-defined messages are kept as written; hidden-ID failures show the action's own message. |
 | Medium | Project detail page loads the whole project graph in one query, with no limits on task comments, milestone events or dispute notes. Fine now; will slow down as projects age. |
 | Low | Duplicate-detection by error-message text in the two rating actions; prefer `error.code === "P2002"`. |
 | Low | `next/font` fetches Google Fonts at build time (R7). |

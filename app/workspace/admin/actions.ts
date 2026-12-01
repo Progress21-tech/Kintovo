@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { actionError, issueMessage } from "@/server/action-feedback";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/server/access";
@@ -14,16 +15,17 @@ export async function updateAccountAccess(formData: FormData) {
     action: z.enum(["SUSPEND", "RESTORE", "BAN"]),
     reason: z.string().trim().min(8).max(1000),
   }).safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success || parsed.data.userId === actor.id) return;
+  if (!parsed.success) return actionError(issueMessage(parsed.error, "Choose an action and add a reason."));
+  if (parsed.data.userId === actor.id) return actionError("You cannot change access for your own account.");
   const target = await db.user.findUnique({ where: { id: parsed.data.userId }, select: { id: true, disabledAt: true, bannedAt: true } });
-  if (!target || target.bannedAt && parsed.data.action !== "BAN") return;
+  if (!target || target.bannedAt && parsed.data.action !== "BAN") return actionError("This account could not be found, or it has been banned and cannot be changed.");
   const now = new Date();
   const change = parsed.data.action === "SUSPEND"
     ? { disabledAt: now }
     : parsed.data.action === "RESTORE"
       ? { disabledAt: null }
       : { disabledAt: now, bannedAt: now, banReason: parsed.data.reason };
-  if (parsed.data.action === "SUSPEND" && target.disabledAt || parsed.data.action === "RESTORE" && !target.disabledAt || parsed.data.action === "BAN" && target.bannedAt) return;
+  if (parsed.data.action === "SUSPEND" && target.disabledAt || parsed.data.action === "RESTORE" && !target.disabledAt || parsed.data.action === "BAN" && target.bannedAt) return actionError("The account is already in that state.");
   await db.$transaction([
     db.user.update({ where: { id: target.id }, data: change }),
     db.auditLog.create({
@@ -47,12 +49,13 @@ export async function changePlatformRole(formData: FormData) {
     userId: z.string().min(1),
     platformRole: z.enum(["USER", "OPERATIONS", "FINANCE", "ADMIN"]),
   }).safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success || parsed.data.userId === actor.id) return;
+  if (!parsed.success) return actionError(issueMessage(parsed.error, "Choose a platform role."));
+  if (parsed.data.userId === actor.id) return actionError("You cannot change your own platform role.");
   const target = await db.user.findUnique({
     where: { id: parsed.data.userId },
     select: { id: true, platformRole: true, bannedAt: true, disabledAt: true },
   });
-  if (!target || target.platformRole === parsed.data.platformRole) return;
+  if (!target || target.platformRole === parsed.data.platformRole) return actionError("This account could not be found, or it already has that role.");
   await db.$transaction([
     db.user.update({
       where: { id: target.id },

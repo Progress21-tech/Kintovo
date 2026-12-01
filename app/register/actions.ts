@@ -1,8 +1,8 @@
 "use server";
 
 import bcrypt from "bcryptjs";
+import { issueMessage } from "@/server/action-feedback";
 import { createHash, randomBytes } from "node:crypto";
-import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { z } from "zod";
@@ -24,8 +24,8 @@ const accountSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.email().trim().toLowerCase(),
   password: z.string().min(12).max(200),
-  acceptTerms: z.literal("on"),
-  acceptPrivacy: z.literal("on"),
+  acceptTerms: z.literal("on", { error: "Accept the Terms of Service to create an account." }),
+  acceptPrivacy: z.literal("on", { error: "Accept the Privacy Policy to create an account." }),
   context: z.enum(["BUSINESS", "SPECIALIST", "CREATOR"]),
   organisation: z.string().trim().max(120).optional(),
   website: optionalHttpUrl().optional(),
@@ -52,7 +52,7 @@ export async function registerAccount(_state: { error?: string; success?: string
   });
   if (!parsed.success) {
     console.warn("[Kintovo auth] signup rejected: invalid input", { issues: parsed.error.issues.map((issue) => issue.message) });
-    return { error: parsed.error.issues[0]?.message ?? "Check the details and try again." };
+    return { error: issueMessage(parsed.error, "Check the details and try again.") };
   }
   const requestHeaders = await headers();
   const ip = (requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() || requestHeaders.get("x-real-ip") || "unknown").slice(0, 100);

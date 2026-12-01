@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { issueMessage } from "@/server/action-feedback";
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import { requireUser } from "@/server/access";
@@ -13,7 +14,7 @@ const reviewDelayMs = 24 * 60 * 60 * 1000;
 export async function requestWithdrawal(_state: { error?: string; success?: string }, formData: FormData): Promise<{ error?: string; success?: string }> {
   const user = await requireUser();
   const parsed = z.object({ amount: z.string(), currency: z.literal("NGN") }).safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Enter a valid withdrawal amount." };
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Enter a valid withdrawal amount.") };
   const amount = Number(parsed.data.amount);
   if (!Number.isSafeInteger(amount) || amount < 1 || amount > 2_147_483_647) return { error: "Enter a whole-number amount greater than zero." };
   const [specialist, creator, account, bank] = await Promise.all([

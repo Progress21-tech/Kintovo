@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { actionError, issueMessage } from "@/server/action-feedback";
 import { z } from "zod";
 import { optionalHttpUrl } from "@/server/validation";
 import { requireUser } from "@/server/access";
@@ -51,15 +52,15 @@ async function precheckUpload(formData: FormData) {
 export async function createProjectTask(formData: FormData) {
   const user = await requireUser();
   const input = z.object({ projectId: z.string().min(1), title: z.string().trim().min(3).max(140), description: z.string().trim().max(2000).optional(), assigneeProfileId: z.string().optional(), priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]), dueAt: z.string().optional() }).safeParse(Object.fromEntries(formData.entries()));
-  if (!input.success) return;
+  if (!input.success) return actionError(issueMessage(input.error, "Check the task details."));
   const access = await getProjectAccess(input.data.projectId, user.id);
-  if (!access.canManage || access.project?.status !== "ACTIVE") return;
+  if (!access.canManage || access.project?.status !== "ACTIVE") return actionError("Tasks can only be added to an active project you manage.");
   const dueAt = parsedDate(input.data.dueAt);
-  if (dueAt === undefined) return;
+  if (dueAt === undefined) return actionError("Enter a valid due date.");
   const assigneeId = input.data.assigneeProfileId || null;
   if (assigneeId) {
     const member = await db.engagement.findFirst({ where: { projectId: input.data.projectId, professionalProfileId: assigneeId, status: "ACTIVE" }, select: { id: true } });
-    if (!member) return;
+    if (!member) return actionError("The assignee must be an active member of this project.");
   }
   const task = await db.$transaction(async (tx) => {
     const created = await tx.projectTask.create({ data: { projectId: input.data.projectId, createdById: user.id, title: input.data.title, description: input.data.description || null, assigneeProfileId: assigneeId, priority: input.data.priority, dueAt } });
@@ -77,13 +78,13 @@ export async function createProjectTask(formData: FormData) {
 export async function changeTaskStatus(formData: FormData) {
   const user = await requireUser();
   const input = z.object({ taskId: z.string().min(1), status: z.enum(["TODO", "IN_PROGRESS", "BLOCKED", "SUBMITTED", "APPROVED", "CANCELLED"]) }).safeParse({ taskId: formData.get("taskId"), status: formData.get("status") });
-  if (!input.success) return;
+  if (!input.success) return actionError(issueMessage(input.error, "Choose a valid task status."));
   const task = await db.projectTask.findUnique({ where: { id: input.data.taskId }, include: { project: { select: { id: true } }, assignee: { select: { userId: true } } } });
-  if (!task) return;
+  if (!task) return actionError("This task could not be found. Refresh the page and try again.");
   const access = await getProjectAccess(task.projectId, user.id);
   const isAssignee = task.assignee?.userId === user.id;
-  if (!access.canView || !canTransitionTask(task.status as TaskState, input.data.status as TaskState)) return;
-  if (["APPROVED", "CANCELLED"].includes(input.data.status) ? !access.canManage : !isAssignee) return;
+  if (!access.canView || !canTransitionTask(task.status as TaskState, input.data.status as TaskState)) return actionError("The task cannot move to that status from its current state.");
+  if (["APPROVED", "CANCELLED"].includes(input.data.status) ? !access.canManage : !isAssignee) return actionError("Only the assignee can update this task's progress, and only a project manager can approve or cancel it.");
   const audience = input.data.status === "SUBMITTED" || input.data.status === "BLOCKED" ? await projectAudience(task.projectId, user.id, "buyers") : task.assignee && task.assignee.userId !== user.id ? [task.assignee.userId] : [];
   await db.$transaction(async (tx) => {
     // Optimistic guard: the status must still be the one we validated against.
@@ -129,9 +130,9 @@ export async function addProjectMessage(_state: FormState, formData: FormData): 
 export async function startMilestone(formData: FormData) {
   const user = await requireUser();
   const id = z.string().min(1).safeParse(formData.get("milestoneId"));
-  if (!id.success) return;
+  if (!id.success) return actionError("This milestone could not be found. Refresh the page and try again.");
   const milestone = await db.milestone.findUnique({ where: { id: id.data }, include: { project: { select: { id: true } }, assignedProfile: { select: { userId: true } } } });
-  if (!milestone || milestone.assignedProfile?.userId !== user.id || !canTransitionMilestone(milestone.status as MilestoneState, "IN_PROGRESS")) return;
+  if (!milestone || milestone.assignedProfile?.userId !== user.id || !canTransitionMilestone(milestone.status as MilestoneState, "IN_PROGRESS")) return actionError("Only the assigned professional can start this milestone, and only before work has begun.");
   await db.$transaction([
     db.milestone.update({ where: { id: milestone.id }, data: { status: "IN_PROGRESS" } }),
     db.milestoneEvent.create({ data: { milestoneId: milestone.id, actorId: user.id, fromStatus: milestone.status, toStatus: "IN_PROGRESS" } }),
@@ -144,7 +145,7 @@ export async function submitMilestone(_state: FormState, formData: FormData): Pr
   const user = await requireUser();
   const fields = Object.fromEntries([...formData.entries()].filter(([, value]) => typeof value === "string"));
   const input = z.object({ milestoneId: z.string().min(1), note: z.string().trim().min(8).max(2000), evidenceUrl: optionalHttpUrl().optional() }).safeParse(fields);
-  if (!input.success) return { error: input.error.issues[0]?.message ?? "Add a clear submission note." };
+  if (!input.success) return { error: issueMessage(input.error, "Add a clear submission note.") };
   const milestone = await db.milestone.findUnique({ where: { id: input.data.milestoneId }, include: { project: { select: { id: true } }, assignedProfile: { select: { userId: true } } } });
   if (!milestone || milestone.assignedProfile?.userId !== user.id || !canTransitionMilestone(milestone.status as MilestoneState, "SUBMITTED")) return { error: "This milestone is not ready for your submission." };
   const uploadError = await precheckUpload(formData);
@@ -167,16 +168,16 @@ export async function submitMilestone(_state: FormState, formData: FormData): Pr
 export async function reviewMilestone(formData: FormData) {
   const user = await requireUser();
   const input = z.object({ milestoneId: z.string().min(1), decision: z.enum(["APPROVED", "REVISION_REQUESTED", "DISPUTED"]), note: z.string().trim().min(8).max(2000), criterion: z.string().trim().max(500).optional(), revisionDueAt: z.string().optional() }).safeParse(Object.fromEntries(formData.entries()));
-  if (!input.success) return;
+  if (!input.success) return actionError(issueMessage(input.error, "Choose a review decision and add a note."));
   const milestone = await db.milestone.findUnique({ where: { id: input.data.milestoneId }, include: { project: { select: { id: true, organisationId: true } }, assignedProfile: { select: { userId: true } } } });
-  if (!milestone) return;
+  if (!milestone) return actionError("This milestone could not be found. Refresh the page and try again.");
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: milestone.project.organisationId, userId: user.id } } });
   // Approving a milestone creates a payment obligation, so the reviewer needs spend authority,
   // not merely project-management rights.
-  if (!membership || !canApproveSpend(membership.role, membership.canApproveSpend) || !["SUBMITTED", "IN_REVIEW"].includes(milestone.status)) return;
-  if (input.data.decision === "REVISION_REQUESTED" && !canRequestRevision(milestone.revisionCount, milestone.revisionAllowance)) return;
+  if (!membership || !canApproveSpend(membership.role, membership.canApproveSpend) || !["SUBMITTED", "IN_REVIEW"].includes(milestone.status)) return actionError("This milestone is not awaiting review, or your role cannot approve spending.");
+  if (input.data.decision === "REVISION_REQUESTED" && !canRequestRevision(milestone.revisionCount, milestone.revisionAllowance)) return actionError("No revisions remain under this agreement. Approve the milestone, propose a settlement or open a dispute.");
   const revisionDueAt = parsedDate(input.data.revisionDueAt);
-  if (revisionDueAt === undefined) return;
+  if (revisionDueAt === undefined) return actionError("Enter a valid revision due date.");
   const nextStatus = input.data.decision;
   const note = nextStatus === "REVISION_REQUESTED"
     ? `Revision ${milestone.revisionCount + 1} of ${milestone.revisionAllowance}. ${input.data.criterion ? `Acceptance criterion: ${input.data.criterion}. ` : ""}Requested changes: ${input.data.note}${revisionDueAt ? ` Revised delivery due ${revisionDueAt.toLocaleDateString("en-NG")}.` : ""}`
@@ -212,7 +213,7 @@ export async function reviewMilestone(formData: FormData) {
 export async function proposePartialSettlement(_state: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const input = z.object({ milestoneId: z.string().min(1), amount: z.string().trim(), reason: z.string().trim().min(20).max(2000) }).safeParse(Object.fromEntries(formData.entries()));
-  if (!input.success) return { error: input.error.issues[0]?.message ?? "Explain the proposed settlement." };
+  if (!input.success) return { error: issueMessage(input.error, "Explain the proposed settlement.") };
   const milestone = await db.milestone.findUnique({ where: { id: input.data.milestoneId }, include: { project: { select: { id: true, organisationId: true, status: true } }, assignedProfile: { select: { userId: true } }, settlementProposals: { where: { status: "PENDING" }, select: { id: true } } } });
   if (!milestone || milestone.project.status !== "ACTIVE" || !milestone.assignedProfile) return { error: "This milestone cannot be settled." };
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: milestone.project.organisationId, userId: user.id } } });
@@ -236,13 +237,13 @@ export async function proposePartialSettlement(_state: FormState, formData: Form
 export async function respondPartialSettlement(formData: FormData) {
   const user = await requireUser();
   const input = z.object({ proposalId: z.string().min(1), decision: z.enum(["ACCEPTED", "REJECTED", "WITHDRAWN"]), responseNote: z.string().trim().max(1000).optional() }).safeParse(Object.fromEntries(formData.entries()));
-  if (!input.success) return;
+  if (!input.success) return actionError(issueMessage(input.error, "Check your response."));
   const proposal = await db.milestoneSettlementProposal.findUnique({ where: { id: input.data.proposalId }, include: { milestone: { include: { project: { select: { id: true } }, assignedProfile: { select: { userId: true } } } } } });
-  if (!proposal || proposal.status !== "PENDING") return;
+  if (!proposal || proposal.status !== "PENDING") return actionError("This settlement proposal has already been answered.");
   const milestone = proposal.milestone;
   const isProfessional = milestone.assignedProfile?.userId === user.id;
-  if (input.data.decision === "WITHDRAWN" ? proposal.proposedById !== user.id : !isProfessional) return;
-  if (input.data.decision === "ACCEPTED" && !canProposeSettlement(milestone.status as MilestoneState)) return;
+  if (input.data.decision === "WITHDRAWN" ? proposal.proposedById !== user.id : !isProfessional) return actionError("You cannot respond to this settlement proposal.");
+  if (input.data.decision === "ACCEPTED" && !canProposeSettlement(milestone.status as MilestoneState)) return actionError("This milestone can no longer be settled.");
   let pagaObligationId: string | null = null;
   await db.$transaction(async (tx) => {
     const claimed = await tx.milestoneSettlementProposal.updateMany({ where: { id: proposal.id, status: "PENDING" }, data: { status: input.data.decision, respondedById: user.id, responseNote: input.data.responseNote || null, respondedAt: new Date() } });
@@ -276,7 +277,7 @@ export async function openProjectDispute(_state: FormState, formData: FormData):
   const user = await requireUser();
   const fields = Object.fromEntries([...formData.entries()].filter(([, value]) => typeof value === "string"));
   const input = z.object({ projectId: z.string().min(1), milestoneId: z.string().optional(), issueType: z.string().trim().min(3).max(100), description: z.string().trim().min(20).max(3000), amountAffected: z.string().optional() }).safeParse(fields);
-  if (!input.success) return { error: input.error.issues[0]?.message ?? "Describe the issue for the review record." };
+  if (!input.success) return { error: issueMessage(input.error, "Describe the issue for the review record.") };
   const access = await getProjectAccess(input.data.projectId, user.id);
   if (!access.canView || access.project?.status !== "ACTIVE") return { error: "You do not have access to this active project." };
   const amount = input.data.amountAffected?.trim() ? Number(input.data.amountAffected) : null;
@@ -341,7 +342,7 @@ export async function addDisputeEvidence(_state: FormState, formData: FormData):
 export async function createChangeRequest(_state: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const input = z.object({ agreementId: z.string().min(1), reason: z.string().trim().min(10).max(1000), proposedScope: z.string().trim().min(20).max(5000), proposedAmount: z.string().optional(), proposedDeadline: z.string().optional() }).safeParse(Object.fromEntries(formData.entries()));
-  if (!input.success) return { error: input.error.issues[0]?.message ?? "Describe the proposed scope change." };
+  if (!input.success) return { error: issueMessage(input.error, "Describe the proposed scope change.") };
   const agreement = await db.agreement.findUnique({ where: { id: input.data.agreementId }, include: { engagement: { include: { project: { select: { id: true, status: true, organisationId: true } }, professional: { select: { userId: true } } } } } });
   if (!agreement || agreement.status !== "ACTIVE" || agreement.engagement.project.status !== "ACTIVE") return { error: "Only an active agreement can be changed." };
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: agreement.engagement.project.organisationId, userId: user.id } } });
@@ -366,7 +367,7 @@ export async function createChangeRequest(_state: FormState, formData: FormData)
 export async function respondToChangeRequest(formData: FormData) {
   const user = await requireUser();
   const input = z.object({ changeRequestId: z.string().min(1), decision: z.enum(["ACCEPTED", "REJECTED"]), responseNote: z.string().trim().min(4).max(1000) }).safeParse(Object.fromEntries(formData.entries()));
-  if (!input.success) return;
+  if (!input.success) return actionError(issueMessage(input.error, "Choose a decision and add a response note."));
   const change = await db.changeRequest.findUnique({
     where: { id: input.data.changeRequestId },
     include: { agreement: { include: {
@@ -377,13 +378,13 @@ export async function respondToChangeRequest(formData: FormData) {
       } },
     } } },
   });
-  if (!change || change.status !== "PENDING" || change.createdById === user.id) return;
+  if (!change || change.status !== "PENDING" || change.createdById === user.id) return actionError("This change request has already been answered, or you made it.");
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: change.agreement.engagement.project.organisationId, userId: user.id } } });
   const isTalent = change.agreement.engagement.professional.userId === user.id;
-  if (membership ? !canApproveSpend(membership.role, membership.canApproveSpend) : !isTalent) return;
+  if (membership ? !canApproveSpend(membership.role, membership.canApproveSpend) : !isTalent) return actionError("Your role cannot approve changes to this agreement.");
   // The response must come from the other party, not a colleague of the requester.
   const requestedByTalent = change.createdById === change.agreement.engagement.professional.userId;
-  if (requestedByTalent ? isTalent || !membership : !isTalent) return;
+  if (requestedByTalent ? isTalent || !membership : !isTalent) return actionError("This change request must be answered by the other party.");
   const now = new Date();
   await db.$transaction(async (tx) => {
     const claimed = await tx.changeRequest.updateMany({ where: { id: change.id, status: "PENDING" }, data: { status: input.data.decision, responseNote: input.data.responseNote, respondedAt: now } });
@@ -414,15 +415,15 @@ export async function respondToChangeRequest(formData: FormData) {
 export async function completeProject(formData: FormData) {
   const user = await requireUser();
   const projectId = z.string().min(1).safeParse(formData.get("projectId"));
-  if (!projectId.success) return;
+  if (!projectId.success) return actionError("This project could not be found. Refresh the page and try again.");
   const access = await getProjectAccess(projectId.data, user.id);
-  if (!access.canManage || access.project?.status !== "ACTIVE") return;
+  if (!access.canManage || access.project?.status !== "ACTIVE") return actionError("Only a project manager can complete an active project.");
   const [milestones, disputes, changes] = await Promise.all([
     db.milestone.findMany({ where: { projectId: projectId.data }, select: { status: true } }),
     db.dispute.count({ where: { projectId: projectId.data, status: { notIn: ["RESOLVED", "CLOSED"] } } }),
     db.changeRequest.count({ where: { projectId: projectId.data, status: "PENDING" } }),
   ]);
-  if (!milestones.length || milestones.some((item) => item.status !== "APPROVED") || disputes || changes) return;
+  if (!milestones.length || milestones.some((item) => item.status !== "APPROVED") || disputes || changes) return actionError("Every milestone must be approved, and all disputes and change requests closed, before the project can be completed.");
   const audience = await projectAudience(projectId.data, user.id);
   await db.$transaction(async (tx) => {
     await tx.project.update({ where: { id: projectId.data }, data: { status: "COMPLETED" } });

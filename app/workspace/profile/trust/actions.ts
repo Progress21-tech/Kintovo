@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { issueMessage } from "@/server/action-feedback";
 import { z } from "zod";
 import { optionalHttpUrl } from "@/server/validation";
 import { requireUser } from "@/server/access";
@@ -19,7 +20,7 @@ export async function requestTrustReview(_state: FormState, formData: FormData):
     evidenceUrl: optionalHttpUrl().optional(),
     evidenceNote: z.string().trim().min(20).max(1500),
   }).safeParse(fields);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Provide enough context for a human review." };
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Provide enough context for a human review.") };
   const identity = parsed.data.dimension === "IDENTITY";
   const file = formData.get("attachment");
   const hasFile = file && typeof file !== "string" && file.size > 0;
@@ -63,7 +64,7 @@ export async function submitTrustAppeal(_state: FormState, formData: FormData): 
     target: z.string().regex(/^(review|assessment):[A-Za-z0-9_-]+$/),
     reason: z.string().trim().min(30).max(3000),
   }).safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Explain what is inaccurate or why the decision should be reconsidered." };
+  if (!parsed.success) return { error: issueMessage(parsed.error, "Explain what is inaccurate or why the decision should be reconsidered.") };
   const [type, id] = parsed.data.target.split(":");
   const ownsTarget = type === "review"
     ? await db.trustReview.findFirst({ where: { id, OR: [{ professional: { userId: user.id } }, { creator: { userId: user.id } }] }, select: { id: true, status: true } })
