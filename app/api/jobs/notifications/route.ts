@@ -1,19 +1,8 @@
-import { timingSafeEqual } from "node:crypto";
 import { db } from "@/server/db";
 import { deliverPendingNotificationEmails, notify } from "@/server/notifications";
 import { sendNotificationEmail } from "@/server/email";
 import { alertOnSystemHealth } from "@/server/system-health";
-
-function matches(supplied: string, secret: string | undefined) {
-  if (!secret || secret.length < 16 || supplied.length !== secret.length) return false;
-  return timingSafeEqual(Buffer.from(supplied), Buffer.from(secret));
-}
-
-/** Accepts JOB_SECRET (external cron services) or CRON_SECRET (sent automatically by Vercel Cron). */
-function authorised(request: Request) {
-  const supplied = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  return matches(supplied, process.env.JOB_SECRET) || matches(supplied, process.env.CRON_SECRET);
-}
+import { isAuthorisedJobRequest } from "@/server/job-auth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -33,7 +22,7 @@ export async function GET(request: Request) {
 }
 
 async function runNotificationJob(request: Request) {
-  if (!authorised(request)) return Response.json({ error: "Unauthorised" }, { status: 401 });
+  if (!isAuthorisedJobRequest(request)) return Response.json({ error: "Unauthorised" }, { status: 401 });
   const now = new Date();
   const soon = new Date(now.getTime() + 24 * 60 * 60 * 1000);
   const tasks = await db.projectTask.findMany({

@@ -13,7 +13,23 @@
 
 The transactional writes are correct: state, ledger and audit records commit together. The weak point is that side effects started from `after()` are lost if the function ends or the provider is down, and nothing retries them.
 
-## 2. Target: transactional outbox and a job runner
+## 2. Transactional outbox and job runner (implemented 1 December 2026)
+
+**Status: built.** Files:
+- `src/server/outbox.ts`: enqueue, claim with `FOR UPDATE SKIP LOCKED`, retries, DEAD after 6 attempts.
+- `src/server/outbox-handlers.ts`: Paga handlers and the recovery sweep.
+- `app/api/jobs/outbox`: the job runner, scheduled daily in `vercel.json`. On Vercel Pro, change it to every 5 minutes (`*/5 * * * *`).
+- The System health check "Background queue", with a **Retry** button for tasks that gave up.
+
+Moved to the outbox:
+- Paga account provisioning, queued inside the registration and organisation transactions;
+- compensation transfers, queued inside the transaction that creates the obligation and attempted immediately;
+- the bank payout start after a charge callback;
+- the USD collection top-up.
+
+Account emails were deliberately **not** moved: queuing them would store raw verification and reset tokens in the database, and users can request a new email. Scheduled payout *status* reconciliation is not automatic either, because it can retry charges. Finance runs it from Finance operations, and System health flags stuck payouts.
+
+The original design follows.
 
 A single table holds both events and jobs:
 

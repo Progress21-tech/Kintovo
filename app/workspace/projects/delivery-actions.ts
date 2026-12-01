@@ -9,7 +9,7 @@ import { db } from "@/server/db";
 import { canApproveSpend, canManageProjects } from "@/server/permissions";
 import { getProjectAccess } from "@/server/project-access";
 import { canProposeSettlement, canRequestRevision, canTransitionMilestone, canTransitionTask, validateSettlementAmount, type MilestoneState, type TaskState } from "@/server/workflow";
-import { transferApprovedMilestoneCompensation } from "@/server/paga-compensation";
+import { processCompensationNow, queueCompensation } from "@/server/outbox-handlers";
 import { notify, scheduleNotificationEmails, type NotifyInput } from "@/server/notifications";
 import { isUploadError, storeUpload } from "@/server/storage";
 import type { FileAssetPurpose } from "@/generated/prisma/client";
@@ -196,13 +196,14 @@ export async function reviewMilestone(formData: FormData) {
         const obligation = await tx.compensationObligation.create({ data: { reference: `MILESTONE-${milestone.id}`, projectId: milestone.project.id, milestoneId: milestone.id, recipientId: milestone.assignedProfile.userId, createdById: user.id, amount: milestone.amount, currency: milestone.currency, provider: "PAGA", simulated: false } });
         await tx.ledgerEntry.create({ data: { obligationId: obligation.id, kind: "EARNED_ON_APPROVAL", amount: obligation.amount, currency: obligation.currency, simulated: false, providerEventId: `approval:${milestone.id}` } });
         pagaObligationId = obligation.id;
+        await queueCompensation(tx, obligation.id);
       }
     }
     if (nextStatus === "DISPUTED") await tx.dispute.create({ data: { projectId: milestone.project.id, milestoneId: milestone.id, openedById: user.id, issueType: "DELIVERY_REVIEW", description: input.data.note, amountAffected: milestone.amount, agreementId: agreement?.id ?? null, agreementVersion: agreement?.version ?? null } });
     await tx.auditLog.create({ data: { actorId: user.id, action: `MILESTONE_${nextStatus}`, entityType: "Milestone", entityId: milestone.id } });
     if (milestone.assignedProfile) await notify(tx, { userId: milestone.assignedProfile.userId, category: nextStatus === "DISPUTED" ? "DISPUTE" : "MILESTONE", title: `Milestone ${nextStatus.replaceAll("_", " ").toLowerCase()}: ${milestone.title}`, body: note, href: `/workspace/projects/${milestone.project.id}#milestone-${milestone.id}` });
   });
-  if (nextStatus === "APPROVED" && pagaObligationId) await transferApprovedMilestoneCompensation(pagaObligationId);
+  if (nextStatus === "APPROVED" && pagaObligationId) await processCompensationNow(pagaObligationId);
   scheduleNotificationEmails();
   revalidatePath("/workspace/earnings");
   revalidatePath("/workspace/funding");
@@ -255,6 +256,7 @@ export async function respondPartialSettlement(formData: FormData) {
         const obligation = await tx.compensationObligation.create({ data: { reference: `MILESTONE-${milestone.id}`, projectId: milestone.project.id, milestoneId: milestone.id, recipientId: user.id, createdById: proposal.proposedById, amount: proposal.amount, currency: proposal.currency, provider: "PAGA", simulated: false } });
         await tx.ledgerEntry.create({ data: { obligationId: obligation.id, kind: "PARTIAL_SETTLEMENT", amount: proposal.amount, currency: proposal.currency, simulated: false, providerEventId: `settlement:${proposal.id}` } });
         pagaObligationId = obligation.id;
+        await queueCompensation(tx, obligation.id);
       }
       // A settlement agreed by both parties resolves disputes about this milestone.
       const open = await tx.dispute.findMany({ where: { milestoneId: milestone.id, status: { notIn: ["RESOLVED", "CLOSED"] } }, select: { id: true } });
@@ -267,7 +269,7 @@ export async function respondPartialSettlement(formData: FormData) {
     const recipient = input.data.decision === "WITHDRAWN" ? milestone.assignedProfile?.userId : proposal.proposedById;
     if (recipient) await notify(tx, { userId: recipient, category: "MILESTONE", title: `Partial settlement ${input.data.decision.toLowerCase()}`, body: `“${milestone.title}” · ${proposal.currency} ${proposal.amount.toLocaleString("en-NG")}${input.data.responseNote ? ` — ${input.data.responseNote}` : ""}`, href: `/workspace/projects/${milestone.project.id}#milestone-${milestone.id}` });
   });
-  if (pagaObligationId) await transferApprovedMilestoneCompensation(pagaObligationId);
+  if (pagaObligationId) await processCompensationNow(pagaObligationId);
   scheduleNotificationEmails();
   revalidatePath("/workspace/earnings");
   refreshProject(milestone.project.id);

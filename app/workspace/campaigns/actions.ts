@@ -26,7 +26,7 @@ const campaignDetails = z.object({
   attributionExclusions: z.string().trim().max(1000).optional(),
   refundTreatment: z.enum(refundTreatments),
 });
-import { transferApprovedMilestoneCompensation } from "@/server/paga-compensation";
+import { processCompensationNow, queueCompensation } from "@/server/outbox-handlers";
 
 const currencies = ["NGN", "USD", "GBP", "EUR"] as const;
 function integer(value: FormDataEntryValue | null, fallback = 0) { const raw = String(value ?? "").trim(); if (!raw) return fallback; const result = Number(raw); return Number.isSafeInteger(result) && result >= 0 && result <= 2_147_483_647 ? result : NaN; }
@@ -185,11 +185,12 @@ export async function recordPublishedContent(formData: FormData) {
       if (!existing) {
         const obligation = await tx.compensationObligation.create({ data: { reference: `CAMPAIGN-${content.campaignCreatorId}`, campaignCreatorId: content.campaignCreatorId, recipientId: content.campaignCreator.creator.userId, createdById: content.campaignCreator.campaign.createdById, amount: content.campaignCreator.fixedFee, currency: content.campaignCreator.campaign.currency, provider: "PAGA", simulated: false } });
         pagaObligationId = obligation.id;
+        await queueCompensation(tx, obligation.id);
       }
     }
     await tx.auditLog.create({ data: { actorId: user.id, action: "CAMPAIGN_CONTENT_PUBLISHED", entityType: "CampaignContent", entityId: content.id } });
   });
-  if (pagaObligationId) await transferApprovedMilestoneCompensation(pagaObligationId);
+  if (pagaObligationId) await processCompensationNow(pagaObligationId);
   revalidatePath("/workspace/earnings");
   revalidatePath("/workspace/operations/finance");
   revalidatePath("/workspace/campaigns");
@@ -231,10 +232,11 @@ export async function reviewManualAttribution(formData: FormData) {
     if (bonusAmount > 0 && input.data.decision === "APPROVED") {
       const obligation = await tx.compensationObligation.create({ data: { reference: `BONUS-${attribution.id}`, attributionId: attribution.id, recipientId: attribution.campaignCreator.creator.userId, createdById: attribution.campaignCreator.campaign.createdById, amount: bonusAmount, currency: attribution.currency, provider: "PAGA", simulated: false } });
       pagaObligationId = obligation.id;
+      await queueCompensation(tx, obligation.id);
     }
     await tx.auditLog.create({ data: { actorId: user.id, action: `CAMPAIGN_ATTRIBUTION_${input.data.decision}`, entityType: "CampaignAttribution", entityId: attribution.id, metadata: { bonusAmount } } });
   });
-  if (pagaObligationId) await transferApprovedMilestoneCompensation(pagaObligationId);
+  if (pagaObligationId) await processCompensationNow(pagaObligationId);
   revalidatePath("/workspace/earnings");
   revalidatePath("/workspace/operations/finance");
   revalidatePath("/workspace/campaigns");

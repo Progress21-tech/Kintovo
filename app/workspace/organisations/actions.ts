@@ -4,14 +4,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { issueMessage } from "@/server/action-feedback";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 import { z } from "zod";
 import { optionalHttpUrl } from "@/server/validation";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { canAssignOrganisationRole } from "@/server/permissions";
 import { sendAccountEmail } from "@/server/email";
-import { ensurePagaOrganisationAccount } from "@/server/paga-accounts";
+import { enqueue, kickOutbox } from "@/server/outbox";
+import { OUTBOX_TYPES, outboxKeys } from "@/server/outbox-handlers";
 
 const organisationSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -42,16 +42,11 @@ export async function createOrganisation(_state: { error?: string; success?: str
     } });
     await tx.organisationMembership.create({ data: { organisationId: created.id, userId: user.id, role: "OWNER" } });
     await tx.auditLog.create({ data: { actorId: user.id, action: "ORGANISATION_CREATED", entityType: "Organisation", entityId: created.id } });
+    // Paga account provisioning is queued with the organisation and retried by the outbox.
+    await enqueue(tx, { type: OUTBOX_TYPES.pagaProvision, idempotencyKey: outboxKeys.provision("organisation", created.id), payload: { kind: "organisation", id: created.id } });
     return created;
   });
-  // Provision after the response so the payment provider never delays the redirect.
-  after(async () => {
-    try {
-      await ensurePagaOrganisationAccount(organisation.id);
-    } catch (error) {
-      console.error("Paga Sandbox organisation account provisioning did not complete", { organisationId: organisation.id, error });
-    }
-  });
+  kickOutbox();
   revalidatePath("/workspace");
   redirect(`/workspace/organisations?created=${organisation.id}`);
 }

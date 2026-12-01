@@ -53,6 +53,13 @@ export async function collectSystemHealth(): Promise<HealthCheck[]> {
     db.$queryRaw<{ bytes: bigint | null }[]>`SELECT COALESCE(SUM("sizeBytes"), 0)::bigint AS bytes FROM "StoredObject"`.then((rows) => Number(rows[0]?.bytes ?? 0)).catch(() => 0),
   ]);
 
+  // Background queue (ADR-004): DEAD events gave up after every retry; due events older than
+  // a day mean the scheduled job runner is not running.
+  const [outboxDead, outboxStalled] = await Promise.all([
+    db.outboxEvent.count({ where: { status: "DEAD" } }),
+    db.outboxEvent.count({ where: { status: "PENDING", runAfter: { lt: ago(26 * HOUR) } } }),
+  ]);
+
   const production = process.env.NODE_ENV === "production";
   const onVercel = Boolean(process.env.VERCEL);
   const smtp = Boolean(process.env.SMTP_HOST && process.env.EMAIL_FROM);
@@ -71,6 +78,12 @@ export async function collectSystemHealth(): Promise<HealthCheck[]> {
     check("cron", "Platform", "Scheduled jobs",
       !onVercel || process.env.CRON_SECRET || process.env.JOB_SECRET ? "ok" : "fail",
       !onVercel || process.env.CRON_SECRET || process.env.JOB_SECRET ? "The job endpoint has a secret configured." : "CRON_SECRET is not set: Vercel Cron calls are rejected, so reminders, email retries and these alerts do not run."),
+    check("outbox", "Platform", "Background queue",
+      outboxDead ? "fail" : outboxStalled ? "warn" : "ok",
+      outboxDead || outboxStalled
+        ? [outboxDead && `${plural(outboxDead, "task")} failed after every retry and needs a person`, outboxStalled && `${outboxStalled} waiting for more than a day (is the scheduled job running?)`].filter(Boolean).join("; ") + "."
+        : "No failed or stalled background tasks.",
+      "/workspace/admin/health#outbox"),
     check("email", "Notifications", "Email delivery",
       !smtp ? (production ? "warn" : "ok") : emailBacklog ? "warn" : "ok",
       !smtp ? "SMTP is not configured: account and notification emails are not sent."

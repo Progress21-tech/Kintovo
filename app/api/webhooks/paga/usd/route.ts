@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { after } from "next/server";
 import { db } from "@/server/db";
-import { getPagaConfiguration, getPagaUsdCollectionStatus, topUpPagaSubsidiaryAccount } from "@/server/paga";
+import { getPagaConfiguration, getPagaUsdCollectionStatus } from "@/server/paga";
+import { enqueue, kickOutbox } from "@/server/outbox";
+import { OUTBOX_TYPES, outboxKeys } from "@/server/outbox-handlers";
 
 function toMinor(value: unknown) {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
@@ -91,23 +92,10 @@ export async function POST(request: Request) {
     const current = await db.pagaUsdCollection.findUnique({ where: { id: payment.id }, select: { status: true, creditedAmountMinor: true, paymentId: true } });
     if (!current || current.paymentId !== body.paymentId || !current.creditedAmountMinor) return NextResponse.json({ status: "PAYMENT_RECORD_CONFLICT" }, { status: 409 });
 
-    after(async () => {
-      try {
-        const amountNgn = (Number(current.creditedAmountMinor) / 100).toFixed(2);
-        const topUp = await topUpPagaSubsidiaryAccount({
-          accountReference: payment.account.accountReference,
-          referenceNumber: payment.topUpReference,
-          amountNgn,
-          narration: `USD collection ${payment.referenceNumber}`.slice(0, 100),
-        });
-        if (String(topUp.statusCode) !== "0") {
-          await db.pagaUsdCollection.update({ where: { id: payment.id }, data: { failureReason: "Paga has not confirmed the NGN account top-up; reconciliation is required." } });
-        }
-      } catch (error) {
-        console.error("Paga USD collection top-up needs retry", { referenceNumber: payment.referenceNumber, error });
-        await db.pagaUsdCollection.update({ where: { id: payment.id }, data: { failureReason: "Paga has not confirmed the NGN account top-up; reconciliation is required." } });
-      }
-    });
+    // Queued so a failed top-up is retried with the same topUpReference (Paga treats a repeated
+    // reference as the same operation), instead of waiting for manual reconciliation.
+    await enqueue(db, { type: OUTBOX_TYPES.pagaUsdTopUp, idempotencyKey: outboxKeys.usdTopUp(payment.id), payload: { collectionId: payment.id } });
+    kickOutbox(outboxKeys.usdTopUp(payment.id));
     return NextResponse.json({ status: "SUCCESS" });
   } catch (error) {
     console.error("Paga USD webhook processing failed", { referenceNumber: payment.referenceNumber, error });

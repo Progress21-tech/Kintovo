@@ -4,14 +4,14 @@ import bcrypt from "bcryptjs";
 import { issueMessage } from "@/server/action-feedback";
 import { createHash, randomBytes } from "node:crypto";
 import { headers } from "next/headers";
-import { after } from "next/server";
 import { z } from "zod";
 import { optionalHttpUrl } from "@/server/validation";
 import { db } from "@/server/db";
 import { sendAccountEmail } from "@/server/email";
 import { consumeRateLimit, rateLimitKey } from "@/server/rate-limit";
 import { privacyVersion, termsVersion } from "@/server/policies";
-import { ensurePagaOrganisationAccount, ensurePagaUserAccount } from "@/server/paga-accounts";
+import { enqueue, kickOutbox } from "@/server/outbox";
+import { OUTBOX_TYPES, outboxKeys } from "@/server/outbox-handlers";
 
 const requireEmailVerification = process.env.REQUIRE_EMAIL_VERIFICATION === "true";
 
@@ -83,12 +83,10 @@ export async function registerAccount(_state: { error?: string; success?: string
   const tokenHash = createHash("sha256").update(token).digest("hex");
   const passwordHash = await bcrypt.hash(parsed.data.password, 12);
   const acceptedAt = new Date();
-  let createdUserId: string | null = null;
   let createdOrganisationId: string | null = null;
   try {
     await db.$transaction(async (tx) => {
       const user = await tx.user.create({ data: { name: parsed.data.name, email: parsed.data.email, passwordHash, termsAcceptedAt: acceptedAt, termsVersion, privacyAcceptedAt: acceptedAt, privacyVersion } });
-      createdUserId = user.id;
       if (parsed.data.context === "BUSINESS") {
         const organisation = await tx.organisation.create({ data: {
           name: parsed.data.organisation!, website: parsed.data.website || null,
@@ -104,7 +102,12 @@ export async function registerAccount(_state: { error?: string; success?: string
       }
       await tx.verificationToken.create({ data: { identifier: parsed.data.email, token: tokenHash, purpose: "email_verification", expires: new Date(Date.now() + 1000 * 60 * 60 * 24) } });
       await tx.auditLog.create({ data: { actorId: user.id, action: "ACCOUNT_CREATED", entityType: "User", entityId: user.id, metadata: { termsVersion, privacyVersion } } });
+      // Paga account provisioning is queued in the same transaction and retried by the outbox
+      // if Paga is slow or unavailable, so sign-up never waits on the payment provider.
+      const provision = createdOrganisationId ? { kind: "organisation" as const, id: createdOrganisationId } : { kind: "user" as const, id: user.id };
+      await enqueue(tx, { type: OUTBOX_TYPES.pagaProvision, idempotencyKey: outboxKeys.provision(provision.kind, provision.id), payload: provision });
     });
+    kickOutbox();
     if (requireEmailVerification) {
       const verifyUrl = `${process.env.AUTH_URL ?? "http://localhost:3000"}/verify-email?token=${token}`;
       try {
@@ -122,20 +125,6 @@ export async function registerAccount(_state: { error?: string; success?: string
     console.error("[Kintovo auth] signup account creation failed", { email: maskEmail(parsed.data.email), error });
     return { error: "We could not create your account right now. Please try again later." };
   }
-  // Provision the user's real Paga Sandbox account after the response is sent, so a
-  // slow payment provider never delays sign-up. Registration remains available if Paga
-  // is unreachable; the pending account can be retried from the funding/earnings pages.
-  const organisationToProvision: string | null = createdOrganisationId;
-  const userToProvision: string | null = createdUserId;
-  const accountContext = parsed.data.context;
-  after(async () => {
-    try {
-      if (organisationToProvision) await ensurePagaOrganisationAccount(organisationToProvision);
-      else if (userToProvision) await ensurePagaUserAccount(userToProvision);
-    } catch (error) {
-      console.error("Paga Sandbox account provisioning did not complete", { accountContext, error });
-    }
-  });
   console.info("[Kintovo auth] signup accepted", { email: maskEmail(parsed.data.email), requireEmailVerification });
   return {
     success: requireEmailVerification

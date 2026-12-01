@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { after } from "next/server";
 import { db } from "@/server/db";
 import { getPagaConfiguration, verifyPagaSha512 } from "@/server/paga";
-import { startPagaBankTransfer } from "@/server/paga-payouts";
+import { enqueue, kickOutbox } from "@/server/outbox";
+import { OUTBOX_TYPES, outboxKeys } from "@/server/outbox-handlers";
 
 const fundingHashFields = ["transactionReference", "transactionDate", "amount", "accountNumber", "timestamp"] as const;
 
@@ -122,7 +122,12 @@ async function handleOperationNotification(body: Record<string, unknown>) {
       return NextResponse.json({ status: "RETRY" }, { status: 500 });
     }
   }
-  if (payout) after(async () => { await startPagaBankTransfer(payout.id); });
+  if (payout) {
+    // Queued so a failed or interrupted start is retried; the payout is claimed before it is
+    // sent (payoutStartedAt), so a retry can never submit a second bank transfer.
+    await enqueue(db, { type: OUTBOX_TYPES.pagaStartPayout, idempotencyKey: outboxKeys.startPayout(payout.id), payload: { payoutId: payout.id } });
+    kickOutbox(outboxKeys.startPayout(payout.id));
+  }
   return NextResponse.json({ status: "SUCCESS" });
 }
 

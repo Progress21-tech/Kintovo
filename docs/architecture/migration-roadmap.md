@@ -28,13 +28,13 @@ Ordered by risk and dependency. Each step is reversible, and anything that touch
 - Enable `pg_stat_statements`. Review the top queries after one week.
 - Write `docs/restore-tests.md` and perform the first branch restore test.
 
-## Step 2: Safer deploys and environments (week 2–3)
+## Step 2: Safer deploys and environments (migrations apply automatically on push to main since 1 December 2026, as approved by the owner; preview branches still to do)
 
 - Preview deployments use Neon branches created from a seeded staging branch (Neon's Vercel integration, or a GitHub Action).
 - Separate database roles for the app and for migrations. **Approval**, because it changes production credentials. Test on a branch first.
 - A migration step in GitHub Actions on merge to `main`, behind a protected environment with an approval.
 
-## Step 3: Outbox and job runner (weeks 3–5)
+## Step 3: Outbox and job runner (done 1 December 2026; see background-processing.md §2)
 
 - Additive migration: `OutboxEvent`.
 - Move these to the outbox: Paga provisioning, post-approval Paga transfers, account emails.
