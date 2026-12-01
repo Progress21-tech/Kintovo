@@ -53,3 +53,23 @@ On Vercel Hobby the job runs once a day. On Pro, change the schedule in `vercel.
 - **Action needed:** money or data is affected, for example a reversed payout that hasn't been reimbursed, or the database is behind its updates.
 
 Each problem row links to the page where it is resolved (usually Finance operations). An unchanged problem is emailed at most once every 20 hours. A new or worse problem is emailed on the next run.
+
+## Step 4: Automatic fix proposals (optional)
+
+When Sentry finds a new error, Claude Code investigates and, if the cause is in Kintovo's code, opens a **draft pull request** with a fix and a test. Nothing goes live until you review and merge it. The workflow is `.github/workflows/sentry-autofix.yml`.
+
+**One-time setup:**
+1. **Anthropic API key.** Create one in the Anthropic Console. In GitHub, go to the repository → Settings → Secrets and variables → Actions → New repository secret, and add it as `ANTHROPIC_API_KEY`. Each attempt costs API usage, typically a few cents to a couple of dollars.
+2. **Labels.** In GitHub → Issues → Labels, create `autofix` and `needs-careful-review`.
+3. **Connect Sentry to GitHub.** In Sentry, go to Settings → Integrations → GitHub → Install, and allow access to the Kintovo repository.
+4. **Make Sentry open issues.** In Sentry, go to Alerts → your "new issue" rule → add the action **Create a GitHub issue** in this repository.
+5. **Optional: protect `main`.** In GitHub → Settings → Branches → Add rule for `main`, tick **Require a pull request before merging** and **Require status checks to pass** (choose the **CI** check). This stops any change reaching `main` without review. The trade-off: direct pushes to `main` (including Claude Code sessions asked to "push to main") are then refused and must go through a pull request instead. Draft pull requests from the auto-fix workflow can never be merged without a person either way.
+
+**How it behaves:**
+- It runs once per error issue. To ask for a fix on any other issue, add the `autofix` label to it.
+- Claude can only read and edit files and run the checks. Creating the branch, the pull request and the issue comments are done by the workflow, not by Claude. No production secret is available to it.
+- If the cause isn't in the code (a setting, an expired password, a provider outage), Claude makes no change and explains the cause in a comment on the issue.
+- Changes touching payments, sign-in, permissions, the database schema or workflows get the `needs-careful-review` label.
+- **Always check the Vercel preview link** on the pull request before merging.
+
+GitHub does not start other workflows from pull requests opened by a workflow, so the **CI** check will not run on these drafts by itself. The auto-fix workflow runs the same type check, lint and tests before it opens the pull request. To run CI as well, close and reopen the draft, or push a commit to it.

@@ -10,3 +10,5 @@ coverage/
 # Local private uploads (never commit user files)
 .data/
 tsconfig.tsbuildinfo
+# Working files of the Sentry auto-fix workflow
+.autofix/

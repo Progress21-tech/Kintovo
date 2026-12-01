@@ -1,0 +1,63 @@
+name: CI
+
+# Type check, lint and the full test suite (including database-backed tests) against a
+# throwaway PostgreSQL database. Runs on pull requests and on pushes to main. No production
+# secrets are used: the database exists only for the duration of the job.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: kintovo
+          POSTGRES_PASSWORD: kintovo
+          POSTGRES_DB: kintovo
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U kintovo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://kintovo:kintovo@localhost:5432/kintovo
+      DIRECT_URL: postgresql://kintovo:kintovo@localhost:5432/kintovo
+      CHECKPOINT_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate the Prisma client
+        run: npx prisma generate
+
+      - name: Apply migrations to the test database
+        run: npx prisma migrate deploy
+
+      - name: Type check
+        run: npx tsc --noEmit -p .
+
+      - name: Lint
+        run: npx eslint .
+
+      - name: Tests
+        run: npm test
