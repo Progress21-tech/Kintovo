@@ -7,7 +7,9 @@ import { optionalHttpUrl } from "@/server/validation";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { notify, scheduleNotificationEmails } from "@/server/notifications";
-import { isUploadError, storeUpload, validateUpload } from "@/server/storage";
+import { hasFormUpload, isUploadError, precheckFormUpload, removeStoredFile, storeFormUpload } from "@/server/storage";
+
+const IDENTITY_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
 
 type FormState = { error?: string; success?: string };
 
@@ -22,14 +24,14 @@ export async function requestTrustReview(_state: FormState, formData: FormData):
   }).safeParse(fields);
   if (!parsed.success) return { error: issueMessage(parsed.error, "Provide enough context for a human review.") };
   const identity = parsed.data.dimension === "IDENTITY";
-  const file = formData.get("attachment");
-  const hasFile = file && typeof file !== "string" && file.size > 0;
+  const hasFile = hasFormUpload(formData, "attachment");
   if (identity && !hasFile) return { error: "Identity verification needs a document upload. Links are not accepted for identity evidence." };
   if (identity && parsed.data.evidenceUrl) return { error: "Do not send identity documents as links. Upload the document instead." };
   if (hasFile) {
-    const check = validateUpload({ name: file.name, type: file.type, size: file.size, head: Buffer.from(await file.slice(0, 16).arrayBuffer()) });
-    if (!check.ok) return { error: check.error };
-    if (identity && !["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(check.contentType)) return { error: "Identity documents must be a PDF or an image." };
+    const uploadError = await precheckFormUpload(formData, "attachment", user.id);
+    if (uploadError) return { error: uploadError };
+    const file = formData.get("attachment");
+    if (identity && file && typeof file !== "string" && file.size > 0 && !IDENTITY_TYPES.includes(file.type)) return { error: "Identity documents must be a PDF or an image." };
   }
   const isSpecialist = parsed.data.profileType === "SPECIALIST";
   const [specialist, creator] = await Promise.all([
@@ -39,8 +41,13 @@ export async function requestTrustReview(_state: FormState, formData: FormData):
   if (isSpecialist && !specialist || !isSpecialist && !creator) return { error: "Complete this profile before requesting a review." };
   const alreadyOpen = await db.trustReview.findFirst({ where: { dimension: parsed.data.dimension, status: { in: ["SUBMITTED", "IN_REVIEW"] }, ...(specialist ? { professionalProfileId: specialist.id } : { creatorProfileId: creator!.id }) } });
   if (alreadyOpen) return { error: "A request for this review dimension is already open." };
-  const stored = hasFile ? await storeUpload(file, identity ? "IDENTITY_EVIDENCE" : "TRUST_EVIDENCE") : null;
+  const stored = hasFile ? await storeFormUpload(formData, "attachment", identity ? "IDENTITY_EVIDENCE" : "TRUST_EVIDENCE", user.id) : null;
   if (stored && isUploadError(stored)) return { error: stored.error };
+  // A direct upload's type is only known once it is verified, so check the identity rule again.
+  if (identity && stored && !IDENTITY_TYPES.includes(stored.contentType)) {
+    await removeStoredFile(stored).catch(() => {});
+    return { error: "Identity documents must be a PDF or an image." };
+  }
   const review = await db.$transaction(async (tx) => {
     const created = await tx.trustReview.create({ data: {
       dimension: parsed.data.dimension,

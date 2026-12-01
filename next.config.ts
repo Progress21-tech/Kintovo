@@ -3,6 +3,13 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 
 const isProduction = process.env.NODE_ENV === "production";
 
+// Direct browser uploads PUT files to object storage (src/components/FileInput.tsx), so its
+// origin must be allowed in connect-src. Only added when object storage is enabled.
+const objectStorageOrigin = (() => {
+  if (process.env.PRIVATE_STORAGE_DRIVER?.trim().toLowerCase() !== "s3" || !process.env.OBJECT_STORAGE_ENDPOINT) return "";
+  try { return new URL(process.env.OBJECT_STORAGE_ENDPOINT).origin; } catch { return ""; }
+})();
+
 // Next.js injects small inline bootstrap scripts, so scripts need 'unsafe-inline' without a
 // nonce pipeline. Everything else is locked to this origin: no third-party script, frame,
 // plugin or form target can be introduced, and the app cannot be framed (clickjacking).
@@ -12,7 +19,7 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self'${isProduction ? "" : " ws: wss:"}`,
+  `connect-src 'self'${objectStorageOrigin ? ` ${objectStorageOrigin}` : ""}${isProduction ? "" : " ws: wss:"}`,
   "media-src 'self' blob:",
   "object-src 'none'",
   "frame-src 'none'",

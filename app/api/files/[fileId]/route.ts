@@ -2,7 +2,8 @@ import { getSessionUser } from "@/server/access";
 import { db } from "@/server/db";
 import { canAccessFile } from "@/server/file-access";
 import { getProjectAccess } from "@/server/project-access";
-import { privateStorage } from "@/server/storage";
+import { contentDisposition, objectStorage } from "@/server/object-storage";
+import { readStoredFile } from "@/server/storage";
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
@@ -46,15 +47,24 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
   if (file.purpose === "IDENTITY_EVIDENCE" && viewer.id !== file.ownerId) {
     await db.auditLog.create({ data: { actorId: viewer.id, action: "IDENTITY_EVIDENCE_ACCESSED", entityType: "FileAsset", entityId: file.id } });
   }
-  let bytes: Buffer;
-  try { bytes = await privateStorage().get(file.storageKey); } catch { return notFound(); }
   const inline = file.contentType.startsWith("image/") || file.contentType === "application/pdf";
+  // Files in object storage are served with a 60-second presigned link, after the same access
+  // check, so large files never pass through a function. Identity evidence is always proxied so
+  // that its URL never leaves the server. A file missing from the bucket falls back to the
+  // legacy copy (kept during a migration).
+  const store = file.storageProvider === "S3" ? objectStorage() : null;
+  if (store && file.purpose !== "IDENTITY_EVIDENCE" && (await store.head(file.storageKey).catch(() => null))) {
+    const location = await store.presignDownload(file.storageKey, { fileName: file.originalName, contentType: file.contentType, inline }, 60);
+    return new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+  }
+  let bytes: Buffer;
+  try { bytes = await readStoredFile(file); } catch { return notFound(); }
   return new Response(new Uint8Array(bytes), {
     headers: {
       "Content-Type": file.contentType,
       "Content-Length": String(bytes.length),
       // ASCII fallback plus RFC 5987 UTF-8 name: non-Latin file names otherwise make the header invalid and the download fail.
-      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${file.originalName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "")}"; filename*=UTF-8''${encodeURIComponent(file.originalName).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
+      "Content-Disposition": contentDisposition(file.originalName, inline),
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",

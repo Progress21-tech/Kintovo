@@ -6,7 +6,7 @@ import { z } from "zod";
 import { optionalHttpUrl } from "@/server/validation";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
-import { privateStorage, storeUpload, isUploadError, validateUpload } from "@/server/storage";
+import { hasFormUpload, isUploadError, precheckFormUpload, removeStoredFile, storeFormUpload } from "@/server/storage";
 
 type FormState = { error?: string; success?: string };
 const MAX_ITEMS = 20;
@@ -32,14 +32,13 @@ export async function addPortfolioItem(_state: FormState, formData: FormData): P
   if (profile._count.portfolio >= MAX_ITEMS) return { error: `You can keep up to ${MAX_ITEMS} portfolio items.` };
   const occurredAt = parsed.data.occurredAt?.trim() ? new Date(`${parsed.data.occurredAt}-01T12:00:00.000Z`) : null;
   if (occurredAt && Number.isNaN(occurredAt.getTime())) return { error: "Enter the month the work was completed." };
-  const file = formData.get("attachment");
-  const hasFile = file && typeof file !== "string" && file.size > 0;
+  const hasFile = hasFormUpload(formData, "attachment");
   if (!hasFile && !parsed.data.url) return { error: "Attach a work sample or add a link to it." };
   if (hasFile) {
-    const check = validateUpload({ name: file.name, type: file.type, size: file.size, head: Buffer.from(await file.slice(0, 16).arrayBuffer()) });
-    if (!check.ok) return { error: check.error };
+    const uploadError = await precheckFormUpload(formData, "attachment", user.id);
+    if (uploadError) return { error: uploadError };
   }
-  const stored = hasFile ? await storeUpload(file, "PORTFOLIO") : null;
+  const stored = hasFile ? await storeFormUpload(formData, "attachment", "PORTFOLIO", user.id) : null;
   if (stored && isUploadError(stored)) return { error: stored.error };
   await db.$transaction(async (tx) => {
     const item = await tx.portfolioItem.create({ data: {
@@ -67,13 +66,13 @@ export async function deletePortfolioItem(formData: FormData) {
   const user = await requireUser();
   const parsed = z.object({ itemId: z.string().min(1), confirm: z.literal("yes") }).safeParse(Object.fromEntries(formData.entries()));
   if (!parsed.success) return actionError("This portfolio item could not be found. Refresh the page and try again.");
-  const item = await db.portfolioItem.findFirst({ where: { id: parsed.data.itemId, profile: { userId: user.id } }, include: { files: { select: { storageKey: true } } } });
+  const item = await db.portfolioItem.findFirst({ where: { id: parsed.data.itemId, profile: { userId: user.id } }, include: { files: { select: { storageKey: true, storageProvider: true } } } });
   if (!item) return actionError("This portfolio item could not be found. Refresh the page and try again.");
   await db.$transaction([
     db.portfolioItem.delete({ where: { id: item.id } }),
     db.auditLog.create({ data: { actorId: user.id, action: "PORTFOLIO_ITEM_DELETED", entityType: "PortfolioItem", entityId: item.id } }),
   ]);
   // Remove stored bytes after the records are gone; a failure here leaves only an orphaned private object.
-  await Promise.all(item.files.map((file) => privateStorage().remove(file.storageKey).catch(() => undefined)));
+  await Promise.all(item.files.map((file) => removeStoredFile(file).catch(() => undefined)));
   refresh();
 }

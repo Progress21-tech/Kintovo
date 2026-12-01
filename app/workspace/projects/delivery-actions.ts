@@ -11,7 +11,7 @@ import { getProjectAccess } from "@/server/project-access";
 import { canProposeSettlement, canRequestRevision, canTransitionMilestone, canTransitionTask, validateSettlementAmount, type MilestoneState, type TaskState } from "@/server/workflow";
 import { processCompensationNow, queueCompensation } from "@/server/outbox-handlers";
 import { notify, scheduleNotificationEmails, type NotifyInput } from "@/server/notifications";
-import { isUploadError, storeUpload } from "@/server/storage";
+import { isUploadError, precheckFormUpload, storeFormUpload } from "@/server/storage";
 import type { FileAssetPurpose } from "@/generated/prisma/client";
 
 type FormState = { error?: string; success?: string };
@@ -32,7 +32,7 @@ async function projectAudience(projectId: string, actorId: string, scope: "all" 
 }
 
 async function attachUpload(formData: FormData, userId: string, purpose: FileAssetPurpose, links: { projectId: string; submissionId?: string; messageId?: string; disputeId?: string }) {
-  const stored = await storeUpload(formData.get("attachment"), purpose);
+  const stored = await storeFormUpload(formData, "attachment", purpose, userId);
   if (!stored) return null;
   if (isUploadError(stored)) return stored;
   await db.fileAsset.create({ data: { ...stored, ownerId: userId, purpose, ...links } });
@@ -40,13 +40,8 @@ async function attachUpload(formData: FormData, userId: string, purpose: FileAss
 }
 
 /** Validates an optional upload before any record is written, so a bad file never leaves a half-saved action. */
-async function precheckUpload(formData: FormData) {
-  const file = formData.get("attachment");
-  if (!file || typeof file === "string" || file.size === 0) return null;
-  const { validateUpload } = await import("@/server/storage");
-  const head = Buffer.from(await file.slice(0, 16).arrayBuffer());
-  const check = validateUpload({ name: file.name, type: file.type, size: file.size, head });
-  return check.ok ? null : check.error;
+async function precheckUpload(formData: FormData, userId: string) {
+  return precheckFormUpload(formData, "attachment", userId);
 }
 
 export async function createProjectTask(formData: FormData) {
@@ -112,7 +107,7 @@ export async function addProjectMessage(_state: FormState, formData: FormData): 
     const parent = await db.projectMessage.findFirst({ where: { id: input.data.parentId, projectId: input.data.projectId }, select: { id: true } });
     if (!parent) return { error: "That message thread could not be found." };
   }
-  const uploadError = await precheckUpload(formData);
+  const uploadError = await precheckUpload(formData, user.id);
   if (uploadError) return { error: uploadError };
   const audience = await projectAudience(input.data.projectId, user.id);
   const message = await db.$transaction(async (tx) => {
@@ -148,7 +143,7 @@ export async function submitMilestone(_state: FormState, formData: FormData): Pr
   if (!input.success) return { error: issueMessage(input.error, "Add a clear submission note.") };
   const milestone = await db.milestone.findUnique({ where: { id: input.data.milestoneId }, include: { project: { select: { id: true } }, assignedProfile: { select: { userId: true } } } });
   if (!milestone || milestone.assignedProfile?.userId !== user.id || !canTransitionMilestone(milestone.status as MilestoneState, "SUBMITTED")) return { error: "This milestone is not ready for your submission." };
-  const uploadError = await precheckUpload(formData);
+  const uploadError = await precheckUpload(formData, user.id);
   if (uploadError) return { error: uploadError };
   const audience = await projectAudience(milestone.project.id, user.id, "buyers");
   const submission = await db.$transaction(async (tx) => {
@@ -286,7 +281,7 @@ export async function openProjectDispute(_state: FormState, formData: FormData):
   if (amount !== null && (!Number.isSafeInteger(amount) || amount < 0)) return { error: "Enter a valid amount affected, or leave it blank." };
   const milestoneRecord = input.data.milestoneId ? await db.milestone.findFirst({ where: { id: input.data.milestoneId, projectId: input.data.projectId }, select: { id: true, sourceAgreementId: true } }) : null;
   if (input.data.milestoneId && !milestoneRecord) return { error: "That milestone does not belong to this project." };
-  const uploadError = await precheckUpload(formData);
+  const uploadError = await precheckUpload(formData, user.id);
   if (uploadError) return { error: uploadError };
   // Record the agreement version in force so reviewers assess the terms that applied.
   const agreement = milestoneRecord?.sourceAgreementId
@@ -325,7 +320,7 @@ export async function addDisputeEvidence(_state: FormState, formData: FormData):
   if (!dispute || ["RESOLVED", "CLOSED"].includes(dispute.status)) return { error: "This dispute is closed." };
   const access = await getProjectAccess(dispute.projectId, user.id);
   if (!access.canView) return { error: "You do not have access to this dispute." };
-  const uploadError = await precheckUpload(formData);
+  const uploadError = await precheckUpload(formData, user.id);
   if (uploadError) return { error: uploadError };
   const audience = await projectAudience(dispute.projectId, user.id);
   await db.$transaction(async (tx) => {

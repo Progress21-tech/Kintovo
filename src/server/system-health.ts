@@ -1,5 +1,6 @@
 import { db } from "@/server/db";
 import { getSchemaStatus } from "@/server/schema-status";
+import { objectStorage, objectStorageForUploads } from "@/server/object-storage";
 
 /**
  * Operational health checks built from Kintovo's own tables. They answer "is anything stuck
@@ -59,6 +60,18 @@ export async function collectSystemHealth(): Promise<HealthCheck[]> {
     db.outboxEvent.count({ where: { status: "DEAD" } }),
     db.outboxEvent.count({ where: { status: "PENDING", runAfter: { lt: ago(26 * HOUR) } } }),
   ]);
+
+  // Object storage (ADR-001). A HEAD request for a key that never exists checks the endpoint and
+  // the credentials without writing anything: 404 means both work, 403 means the key is wrong.
+  const wantsObjectStorage = process.env.PRIVATE_STORAGE_DRIVER?.trim().toLowerCase() === "s3";
+  const store = objectStorage();
+  const uploadStore = objectStorageForUploads();
+  let storageProblem: string | null = null;
+  if (wantsObjectStorage && !store) storageProblem = "PRIVATE_STORAGE_DRIVER=s3 is set but an OBJECT_STORAGE_* setting is missing, so new files still go to the database.";
+  else if (store) {
+    try { await store.head("health-check/never-exists"); }
+    catch (error) { storageProblem = `Object storage did not answer correctly (${error instanceof Error ? error.message : "unknown error"}). Check OBJECT_STORAGE_ENDPOINT, the bucket and the access key.`; }
+  }
 
   const production = process.env.NODE_ENV === "production";
   const onVercel = Boolean(process.env.VERCEL);
@@ -120,9 +133,12 @@ export async function collectSystemHealth(): Promise<HealthCheck[]> {
       webhooksUnprocessed ? "warn" : "ok",
       webhooksUnprocessed ? `${plural(webhooksUnprocessed, "webhook event")} unprocessed for more than 15 minutes.` : "All received events are processed.",
       "/workspace/admin/webhooks?state=unprocessed"),
+    check("objectStorage", "Storage", "Object storage",
+      storageProblem ? "fail" : "ok",
+      storageProblem ?? (uploadStore ? `Connected to bucket "${uploadStore.bucket}". New uploads are stored there.` : store ? `Connected to bucket "${store.bucket}" for reading; new uploads go to the database (PRIVATE_STORAGE_DRIVER is not s3).` : "Not enabled: uploads are stored in the database (up to 4 MB each on Vercel).")),
     check("fileStorage", "Storage", "Files stored in the database",
-      storedMb > 2048 ? "warn" : "ok",
-      `${storedMb.toLocaleString("en-NG")} MB of uploaded files are stored in Postgres.${storedMb > 2048 ? " Plan the move to object storage (ADR-001)." : ""}`),
+      storedMb > 2048 || (store && storedMb > 0) ? "warn" : "ok",
+      `${storedMb.toLocaleString("en-NG")} MB of uploaded files are stored in Postgres.${store && storedMb > 0 ? " Copy them to object storage with the “Copy files to object storage” workflow." : storedMb > 2048 ? " Plan the move to object storage (ADR-001)." : ""}`),
   ];
 }
 

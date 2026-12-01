@@ -78,6 +78,19 @@ Prices were taken from the official pages on 1 December 2026 (see `infrastructur
 
 This decision is recorded as ADR-001. Cost figures are in `infrastructure-cost-model.md`.
 
+## Implementation status (2 December 2026)
+
+**Built, switched off until configured** (`docs/object-storage-setup.md`):
+- `src/server/object-storage.ts`: S3-compatible client (path-style, SigV4 via `aws4fetch`); presigned PUT bound to its content type; presigned GET with name and type.
+- `FileAsset.storageProvider` and `bucket`; existing files are `LEGACY`. Reads work whenever `OBJECT_STORAGE_*` is set; new uploads go to the bucket only with `PRIVATE_STORAGE_DRIVER=s3`.
+- Direct browser uploads: `/api/uploads`, the `UploadSession` table and `src/components/FileInput.tsx`. The server verifies the owner, size and file signature, and each upload can be claimed once. Abandoned uploads are removed by the outbox job.
+- Downloads: same access check, then a 60-second presigned link; identity evidence is always proxied; falls back to the legacy copy.
+- Copy of existing files: `scripts/copy-files-to-object-storage.ts` and the "Copy files to object storage" workflow (dry run, SHA-256 and size checks, originals kept).
+- System health "Object storage" check.
+
+Not built: malware scanning (§6), and retiring the database copies (§7 step 6, owner decision).
+Direct uploads record the SHA-256 computed by the uploader's browser, because the server does not read the whole file.
+
 ## 5. Target design: provider-independent storage
 
 Extend the existing interface instead of replacing it. Callers keep using `storeUpload` and `privateStorage()`.

@@ -41,7 +41,7 @@ Ordered by risk and dependency. Each step is reversible, and anything that touch
 - Job route on a 5-minute Vercel Cron, with dead-letter alerts.
 - Scheduled reconciliation of pending Paga transfers and payouts (read-only status checks; postings use the existing idempotent paths).
 
-## Step 4: Object storage (weeks 5–8)
+## Step 4: Object storage (built 2 December 2026, switched off until the bucket is created; see docs/object-storage-setup.md)
 
 1. **Approval.** Confirm Neon Object Storage: the project is in `aws-us-east-2`, where it is available (ADR-001).
 2. Implement `S3CompatibleStorage`, the presigned upload and completion flow, and the new `FileAsset` fields (additive migration).

@@ -1,0 +1,52 @@
+name: Copy files to object storage
+
+# One-off, manual: copies uploaded files from the production database (StoredObject) to the
+# object storage bucket, verifying each file's SHA-256 and size. Originals are kept; nothing is
+# deleted. Run first with "dry run" to see what would be copied. Safe to re-run.
+# Needs repository secrets: NEON_DIRECT_URL, OBJECT_STORAGE_ENDPOINT, OBJECT_STORAGE_BUCKET,
+# OBJECT_STORAGE_ACCESS_KEY, OBJECT_STORAGE_SECRET_KEY (and optionally OBJECT_STORAGE_REGION).
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: report only, copy nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copy-files-to-object-storage
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NEON_URL: ${{ secrets.NEON_DIRECT_URL }}
+      CHECKPOINT_DISABLE: "1"
+      PRIVATE_STORAGE_DRIVER: s3
+      OBJECT_STORAGE_ENDPOINT: ${{ secrets.OBJECT_STORAGE_ENDPOINT }}
+      OBJECT_STORAGE_BUCKET: ${{ secrets.OBJECT_STORAGE_BUCKET }}
+      OBJECT_STORAGE_ACCESS_KEY: ${{ secrets.OBJECT_STORAGE_ACCESS_KEY }}
+      OBJECT_STORAGE_SECRET_KEY: ${{ secrets.OBJECT_STORAGE_SECRET_KEY }}
+      OBJECT_STORAGE_REGION: ${{ secrets.OBJECT_STORAGE_REGION }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+
+      - name: Install project dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          npx prisma generate
+
+      - name: Select a working database connection
+        run: node scripts/neon-connection-check.mjs "$NEON_URL"
+
+      - name: Copy files
+        run: npx tsx scripts/copy-files-to-object-storage.ts ${{ inputs.dry_run && '--dry-run' || '' }}
