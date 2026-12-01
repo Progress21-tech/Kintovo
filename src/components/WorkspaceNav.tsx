@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
-  Bell, Briefcase, Buildings, ChartLineUp, ClipboardText, FileText, GearSix, Kanban, List, ListMagnifyingGlass,
+  Bell, Briefcase, Buildings, ChartLineUp, ClipboardText, FileText, GearSix, Heartbeat, Kanban, List, ListMagnifyingGlass,
   MagnifyingGlass, Megaphone, Pulse, Scales, SealCheck, ShieldCheck, SidebarSimple, SquaresFour, User, UsersThree, Wallet, X,
 } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
@@ -54,15 +54,18 @@ export function WorkspaceNav({ business, businessFunding, specialist, creator, o
       { icon: ClipboardText, label: "Assessment review", href: "/workspace/operations/assessments" },
       { icon: Megaphone, label: "Campaign review", href: "/workspace/operations/campaigns" },
       { icon: Scales, label: "Dispute review", href: "/workspace/operations/disputes" },
+      ...(!admin ? [{ icon: Heartbeat, label: "System health", href: "/workspace/admin/health" }] : []),
       { icon: Bell, label: "Support complaints", href: "/workspace/operations/complaints" },
     ] : [] },
     { caption: "Finance", items: finance ? [
       { icon: Wallet, label: "Finance operations", href: "/workspace/operations/finance" },
       ...(!operations ? [{ icon: Megaphone, label: "Campaign review", href: "/workspace/operations/campaigns" }] : []),
       ...(!admin ? [{ icon: Pulse, label: "Webhooks and providers", href: "/workspace/admin/webhooks" }] : []),
+      ...(!admin && !operations ? [{ icon: Heartbeat, label: "System health", href: "/workspace/admin/health" }] : []),
     ] : [] },
     { caption: "Administration", items: admin ? [
       { icon: GearSix, label: "Admin console", href: "/workspace/admin" },
+      { icon: Heartbeat, label: "System health", href: "/workspace/admin/health" },
       { icon: UsersThree, label: "People and accounts", href: "/workspace/admin/users" },
       { icon: ListMagnifyingGlass, label: "Audit log", href: "/workspace/admin/audit" },
       { icon: Pulse, label: "Webhooks and providers", href: "/workspace/admin/webhooks" },

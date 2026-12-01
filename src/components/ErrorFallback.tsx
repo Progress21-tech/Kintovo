@@ -17,10 +17,17 @@ export function retryHandler({ retry, unstable_retry, reset }: ErrorBoundaryProp
   return () => (fn ? fn() : window.location.reload());
 }
 
-/** Logs the failure reference to the browser console. The server log carries the same digest. */
+/**
+ * Logs the failure reference to the browser console. The server log carries the same digest.
+ * Errors without a digest happened in the browser, so they are also sent to Sentry when it is
+ * configured; errors with a digest were already reported by the server (instrumentation.ts).
+ */
 export function useReportError(error: ErrorBoundaryProps["error"], scope: string) {
   useEffect(() => {
     console.error(`[Kintovo] ${scope} failed`, { digest: error.digest, path: window.location.pathname });
+    if (!error.digest && process.env.NEXT_PUBLIC_SENTRY_DSN) {
+      void import("@sentry/nextjs").then((Sentry) => Sentry.captureException(error, { tags: { scope } }));
+    }
   }, [error, scope]);
 }
 

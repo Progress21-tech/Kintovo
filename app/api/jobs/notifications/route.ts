@@ -1,6 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { db } from "@/server/db";
 import { deliverPendingNotificationEmails, notify } from "@/server/notifications";
+import { sendNotificationEmail } from "@/server/email";
+import { alertOnSystemHealth } from "@/server/system-health";
 
 function matches(supplied: string, secret: string | undefined) {
   if (!secret || secret.length < 16 || supplied.length !== secret.length) return false;
@@ -49,5 +51,11 @@ async function runNotificationJob(request: Request) {
     reminders += 1;
   }
   const email = await deliverPendingNotificationEmails(100);
-  return Response.json({ reminders, email });
+  // Operational alert digest for Admins (stuck payments, failed provisioning, missing config).
+  // A failure here must not hide the reminder and email results above.
+  const health = await alertOnSystemHealth(sendNotificationEmail).catch((error) => {
+    console.error(JSON.stringify({ level: "error", event: "health_alert_failed", message: error instanceof Error ? error.message : "unknown" }));
+    return { error: "health check failed" };
+  });
+  return Response.json({ reminders, email, health });
 }

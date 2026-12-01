@@ -48,6 +48,9 @@ export async function deliverPendingNotificationEmails(limit = 50) {
       sent += 1;
     } catch (error) {
       console.error("Notification email failed", { notificationId: item.id, error: error instanceof Error ? error.message : "unknown" });
+      // Release the claim so the next run retries it (within the 3-day window above).
+      // Without this, a temporary SMTP failure lost the email permanently.
+      await db.notification.updateMany({ where: { id: item.id }, data: { emailedAt: null } }).catch(() => {});
     }
   }
   return { sent };
