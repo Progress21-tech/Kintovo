@@ -37,6 +37,9 @@ async function probe(raw) {
     return true;
   } catch (error) {
     console.log(`  failed after ${Date.now() - started} ms: ${error.code ?? "no code"} ${String(error.message).split("\n")[0]}`);
+    // 28P01: wrong password. 28000: connection refused for this role (for example by IP Allow).
+    // Waiting for the database to wake will not fix either, so stop retrying.
+    if (error.code === "28P01" || error.code === "28000") return error.code;
     return false;
   } finally {
     await client.end().catch(() => {});
@@ -44,12 +47,15 @@ async function probe(raw) {
 }
 
 const seen = new Set();
+let authFailure = null;
 for (const raw of candidates) {
   if (seen.has(raw)) continue;
   seen.add(raw);
   console.log(`Trying ${describe(raw)}`);
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    if (await probe(raw)) {
+    const result = await probe(raw);
+    if (result === "28P01" || result === "28000") { authFailure = result; break; }
+    if (result === true) {
       if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `DATABASE_URL=${raw}\nDIRECT_URL=${raw}\n`);
       console.log(`Using ${describe(raw)} for migrations.`);
       process.exit(0);
@@ -57,5 +63,6 @@ for (const raw of candidates) {
     if (attempt < ATTEMPTS) { console.log(`  waiting ${WAIT_MS / 1000}s for the database to wake`); await new Promise((r) => setTimeout(r, WAIT_MS)); }
   }
 }
-console.log("No candidate URL could connect. Check the NEON_DIRECT_URL secret, the Neon project's IP Allow settings, and whether the compute is suspended.");
+if (authFailure === "28P01") console.log("The password in NEON_DIRECT_URL is wrong or out of date. Copy the current unpooled connection string for this role from the Neon Console (Connect) or Vercel's DATABASE_URL_UNPOOLED, and update the GitHub secret. Do not reset the password: the live app uses it.");
+else console.log("No candidate URL could connect. Check the NEON_DIRECT_URL secret, the Neon project's IP Allow settings, and whether the compute is suspended.");
 process.exit(1);
