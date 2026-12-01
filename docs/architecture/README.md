@@ -4,7 +4,7 @@ Prepared 1 December 2026 from the repository, Kintovo's public production endpoi
 
 ## Key findings
 
-1. **Production database is behind its migrations.** `/api/health` returns `schema: "behind"`. Run the Neon migration workflow first (roadmap step 0).
+1. **Production database was behind its migrations. Resolved 1 December 2026.** The migration workflow had been failing because the `NEON_DIRECT_URL` GitHub secret held an outdated password. After the secret was updated, the workflow succeeded and `/api/health` returns `{"status":"ok","database":"ok","schema":"current"}`.
 2. **There is no Vercel Blob.** Uploaded files are stored as bytes in Neon Postgres (`StoredObject`), capped at 4 MB on Vercel. Recommendation: move them to Neon Object Storage (the project is in `aws-us-east-2`, where it is available), behind the existing adapter interface so that Cloudflare R2 stays a cheap switch (ADR-001).
 3. **n8n is not integrated with Kintovo yet.** It should orchestrate, never hold core records or move money (ADR-005).
 4. **Side effects started after a response (Paga provisioning, transfers, account emails) are not retried.** Add a Postgres transactional outbox (ADR-004).

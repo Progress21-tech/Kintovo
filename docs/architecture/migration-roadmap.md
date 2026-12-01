@@ -4,7 +4,7 @@ Ordered by risk and dependency. Each step is reversible, and anything that touch
 
 ## Step 0: Production checks (this week, about an hour of owner time)
 
-1. **Approval.** Run the GitHub workflow **Apply database migrations to Neon**, then confirm that `https://kintovo.vercel.app/api/health` returns `200 {"schema":"current"}`. As of 1 December 2026 it returns `503 schema: "behind"`.
+1. **Done 1 December 2026.** The migrations were applied with the GitHub workflow after the `NEON_DIRECT_URL` secret was updated with the current password. `/api/health` returns `schema: "current"`.
 2. Record from the Neon Console in `docs/architecture/current-state-audit.md` §1:
    - region ID;
    - plan;
@@ -73,7 +73,7 @@ Read replicas, Redis or a hosted queue, partitioning, multi-region, a CDN for us
 
 | # | Decision | Recommended |
 |---|---|---|
-| 1 | Run the pending production migrations | Yes, now |
+| 1 | Run the pending production migrations | Done (1 Dec 2026) |
 | 2 | Vercel Pro | Yes (Skew Protection, cron cadence) |
 | 3 | Storage provider | Neon Object Storage (the region is `aws-us-east-2`) |
 | 4 | Malware scanning approach | Managed API first if volume is low; ClamAV if cost matters more than operating it |

@@ -22,7 +22,9 @@ Every statement below was checked against the code, the public production endpoi
 
 The owner should read these from the Neon and Vercel consoles. `migration-roadmap.md` step 0 lists exactly what to record.
 
-## 2. Production finding that needs action now
+## 2. Production finding (resolved 1 December 2026)
+
+**Resolved.** The workflow had failed because the `NEON_DIRECT_URL` secret held an outdated `neondb_owner` password (Postgres error 28P01, which Prisma reported as P1001). After the secret was updated, the migrations were applied. `/api/health` now returns `{"status":"ok","database":"ok","schema":"current"}`. The original finding follows.
 
 The production database is missing at least the newest migration (`20261120091000_database_file_storage`). `/api/health` reports `schema: "behind"`.
 
