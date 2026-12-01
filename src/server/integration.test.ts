@@ -79,8 +79,10 @@ describe("integration (database)", { skip: !enabled && "DATABASE_URL is not set"
       { userId: member.id, category: "PAYMENT", title: "Compensation recorded", body: "Required", simulated: true },
       { userId: member.id, category: "TASK", title: "Task assigned", body: "Default on" },
     ]);
-    const rows = await db.notification.findMany({ where: { userId: member.id }, orderBy: { title: "asc" } });
-    assert.deepEqual(rows.map((row) => row.title), ["Task assigned", "[Simulated] Compensation recorded"].sort());
+    const rows = await db.notification.findMany({ where: { userId: member.id } });
+    // Sort in JavaScript on both sides: database collations order "[" differently
+    // (en_US ignores punctuation, C does not), which made this test environment-dependent.
+    assert.deepEqual(rows.map((row) => row.title).sort(), ["Task assigned", "[Simulated] Compensation recorded"].sort());
   });
 
   test("private storage: stores bytes outside the web root and reads them back", async () => {
