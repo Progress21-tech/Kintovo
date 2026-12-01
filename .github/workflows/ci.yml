@@ -60,4 +60,18 @@ jobs:
         run: npx eslint .
 
       - name: Tests
-        run: npm test
+        # On failure, each failing test is also published as an annotation (shown on the
+        # run's summary page) so the cause is visible without opening the full log.
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee "$RUNNER_TEMP/test-output.txt" || {
+            node -e '
+              const out = require("fs").readFileSync(process.argv[1], "utf8").split("\n");
+              out.forEach((line, i) => {
+                if (!/^\s*not ok /.test(line)) return;
+                const detail = out.slice(i, i + 25).join("\n").slice(0, 3000);
+                console.log("::error title=Test failed::" + detail.replace(/%/g, "%25").replace(/\r/g, "").replace(/\n/g, "%0A"));
+              });
+            ' "$RUNNER_TEMP/test-output.txt"
+            exit 1
+          }
