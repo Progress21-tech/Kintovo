@@ -1,6 +1,6 @@
 # ADR-001: Storage provider
 
-**Status:** Proposed. Needs owner approval and the Neon region.
+**Status:** Proposed. Needs owner approval. The region is confirmed as `aws-us-east-2`, so the rule below selects **Neon Object Storage**.
 
 - **Current situation.** File bytes are stored in Neon Postgres (`StoredObject`) on Vercel, through `PrivateStorageAdapter`. There is a 4 MB upload limit, every download is proxied through a function, and there is no Vercel Blob.
 - **Problem.**

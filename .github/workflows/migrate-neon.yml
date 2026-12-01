@@ -24,10 +24,14 @@ jobs:
         with:
           node-version: "22.18.0"
 
-      - name: Prepare a direct database connection
-        # Migrations need Neon's direct (unpooled) host. If the secret holds the pooled
-        # "-pooler" host, switch to the direct one. Also drop channel_binding (not supported
-        # by Prisma's migration engine), require SSL, and allow time for a sleeping database to wake.
+      - name: Install project dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Prepare candidate database connections
+        # Migrations prefer Neon's direct (unpooled) host. If the secret holds the pooled
+        # "-pooler" host, try the direct one first, without channel_binding (not supported by
+        # Prisma's migration engine), with SSL required and time for a sleeping database to wake.
+        # The secret exactly as stored is tried second: the initialise workflow used it unchanged.
         run: |
           if [ -z "$NEON_URL" ]; then
             echo "Repository secret NEON_DIRECT_URL is missing."
@@ -43,12 +47,12 @@ jobs:
             process.stdout.write(url.toString());
           ')"
           echo "::add-mask::$direct_url"
-          echo "DIRECT_URL=$direct_url" >> "$GITHUB_ENV"
-          echo "DATABASE_URL=$direct_url" >> "$GITHUB_ENV"
-          node -e 'console.log("Using database host:", new URL(process.argv[1]).hostname)' "$direct_url"
+          echo "CANDIDATE_DIRECT_URL=$direct_url" >> "$GITHUB_ENV"
 
-      - name: Install project dependencies
-        run: npm ci --no-audit --no-fund
+      - name: Check the database connection
+        # Reports the real connection error (Prisma only says P1001) and selects the first
+        # URL that connects. Prints host names only, never credentials.
+        run: node scripts/neon-connection-check.mjs "$CANDIDATE_DIRECT_URL" "$NEON_URL"
 
       - name: Show migrations waiting to be applied
         run: npx prisma migrate status || true

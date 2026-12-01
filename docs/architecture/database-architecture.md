@@ -10,7 +10,7 @@ Neon stays the system of record (ADR-003). Nothing here requires replacing or mo
 | Runtime connection | `DATABASE_URL`. `prisma.config.ts` comments that it should be the **pooled** URL. Pool size can be capped with `DATABASE_POOL_MAX`. | Whether the production value uses the `-pooler` host |
 | Migration connection | `DIRECT_URL`, unpooled. The migration workflow rewrites a `-pooler` host to the direct host. | — |
 | Transactions | Interactive; client defaults raised to 10 s wait and 20 s timeout (reliability audit) | — |
-| Region | Not recorded anywhere in the repository | **Project region.** Vercel functions run in `iad1`. |
+| Region | **`aws-us-east-2` (Ohio)**, from the database host in the migration workflow log | Close to Vercel functions in `iad1`; keep both where they are |
 | Plan, compute, autoscaling, scale-to-zero | — | Plan (Free, Launch or Scale), compute range, suspend timeout |
 | Restore window | — | History retention (Free: 6 hours; Launch: up to 7 days; Scale: up to 30 days) |
 | Branches | Migrations are tested only on the developer's local database | Existing branches |

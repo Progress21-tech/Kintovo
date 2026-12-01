@@ -16,7 +16,7 @@ Every statement below was checked against the code, the public production endpoi
 
 **Not verified** (no console or API access from this environment):
 
-- the Neon project region, plan, compute size, autoscaling limits, database size, branches and restore window;
+- the Neon project's plan, compute size, autoscaling limits, database size, branches and restore window. The region is now known: `aws-us-east-2`, from the database host in the migration workflow log, shared by the owner on 1 December 2026;
 - the Vercel plan, environment variables per environment, and whether Skew Protection is on;
 - whether `DATABASE_URL` in production uses Neon's pooled (`-pooler`) host.
 

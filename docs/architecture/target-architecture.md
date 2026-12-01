@@ -35,7 +35,7 @@ Read replicas, a hosted queue or Redis, table partitioning, search engines, mult
 3. Environment separation.
 4. Outbox.
 5. Object storage.
-6. AI gateway.
+6. AI gateway (deferred by the owner).
 7. n8n.
 8. Ledger.
 

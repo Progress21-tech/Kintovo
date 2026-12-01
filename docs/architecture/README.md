@@ -5,11 +5,12 @@ Prepared 1 December 2026 from the repository, Kintovo's public production endpoi
 ## Key findings
 
 1. **Production database is behind its migrations.** `/api/health` returns `schema: "behind"`. Run the Neon migration workflow first (roadmap step 0).
-2. **There is no Vercel Blob.** Uploaded files are stored as bytes in Neon Postgres (`StoredObject`), capped at 4 MB on Vercel. Recommendation: move them to Neon Object Storage if the Neon project is in US East, otherwise Cloudflare R2, behind the existing adapter interface (ADR-001).
+2. **There is no Vercel Blob.** Uploaded files are stored as bytes in Neon Postgres (`StoredObject`), capped at 4 MB on Vercel. Recommendation: move them to Neon Object Storage (the project is in `aws-us-east-2`, where it is available), behind the existing adapter interface so that Cloudflare R2 stays a cheap switch (ADR-001).
 3. **n8n is not integrated with Kintovo yet.** It should orchestrate, never hold core records or move money (ADR-005).
 4. **Side effects started after a response (Paga provisioning, transfers, account emails) are not retried.** Add a Postgres transactional outbox (ADR-004).
 5. **The modular monolith on Vercel and Neon is sound** and should be kept (ADR-002, ADR-003).
-6. **The Neon project region could not be read from here.** Vercel functions run in `iad1`. The region decides the storage provider.
+6. **The Neon project is in `aws-us-east-2` (Ohio)**, confirmed from the migration workflow log on 1 December 2026. Vercel functions run in `iad1` (Washington, D.C.), so the two are close. Neon Object Storage is available in this region, so it is the recommended storage provider (ADR-001).
+7. **AI gateway work is deferred** at the owner's request (1 December 2026). ADR-006 stays as the design for later.
 
 ## Documents
 

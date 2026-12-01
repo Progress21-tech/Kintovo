@@ -37,7 +37,7 @@ Ordered by risk and dependency. Each step is reversible, and anything that touch
 
 ## Step 4: Object storage (weeks 5–8)
 
-1. **Approval.** Choose the provider using ADR-001's rule and the region from step 0.
+1. **Approval.** Confirm Neon Object Storage: the project is in `aws-us-east-2`, where it is available (ADR-001).
 2. Implement `S3CompatibleStorage`, the presigned upload and completion flow, and the new `FileAsset` fields (additive migration).
 3. Run against a Neon branch copy and a staging bucket. Run the browser journeys.
 4. **Approval.** Switch new uploads in production; existing files are still served from `StoredObject`.
@@ -45,7 +45,7 @@ Ordered by risk and dependency. Each step is reversible, and anything that touch
 6. **Approval**, after a rollback window of at least 30 days: empty `StoredObject`.
 7. Malware scanning: **Approval** to choose between ClamAV and a managed API. Files stay quarantined until scanned.
 
-## Step 5: AI gateway (weeks 6–9, in parallel with step 4)
+## Step 5: AI gateway (deferred by the owner on 1 December 2026; keep for later)
 
 - Move `scope-service.ts` behind `runCapability()` without changing behaviour.
 - `AiRequest` logging, per-organisation caps, a budget alert.
@@ -75,7 +75,7 @@ Read replicas, Redis or a hosted queue, partitioning, multi-region, a CDN for us
 |---|---|---|
 | 1 | Run the pending production migrations | Yes, now |
 | 2 | Vercel Pro | Yes (Skew Protection, cron cadence) |
-| 3 | Storage provider | Neon Object Storage if the region is us-east-1 or us-east-2, otherwise Cloudflare R2 |
+| 3 | Storage provider | Neon Object Storage (the region is `aws-us-east-2`) |
 | 4 | Malware scanning approach | Managed API first if volume is low; ClamAV if cost matters more than operating it |
 | 5 | Monitoring vendor | Sentry plus one uptime checker |
 | 6 | n8n hosting and licence confirmation | Self-hosted Community Edition |
