@@ -872,3 +872,12 @@ h1, .section-heading h2, .auth-card h2, .dashboard-empty h2, .metric strong, .ho
 @keyframes skeleton-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* Vertical rhythm for stacked cards in the main column (fixes touching cards on the admin
+   console, funding and opportunities pages). Adjacent block margins collapse, so pages that
+   already set a larger gap (for example .earnings-withdrawal's 28px) keep it; only cards that
+   had no space between them gain the 16px. */
+.app-main > :is(.panel, .metric-grid, .admin-console-grid, section, article, .notice, .table-scroll) + :is(.panel, .metric-grid, .admin-console-grid, section, article, .notice, .table-scroll) { margin-top: 16px; }
+/* The generic `.metric-grid { margin-bottom: 0 }` rule above overrode this page's spacing. */
+.metric-grid.admin-metrics { margin-bottom: 20px; }
+.opportunity-list { display: grid; gap: 16px; }
