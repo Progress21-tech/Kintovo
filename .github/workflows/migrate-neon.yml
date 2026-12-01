@@ -3,8 +3,20 @@ name: Apply database migrations to Neon
 # Applies committed, reviewed Prisma migrations to the production Neon database.
 # Safe to re-run: `prisma migrate deploy` only applies migrations that have not been applied yet,
 # and never resets or drops the database.
+#
+# Runs automatically when a push to main adds or changes a migration (approved by the owner
+# on 1 Dec 2026), so the database is updated within minutes of the code that needs it.
+# Schema changes are shipped in two pushes: the additive migration first, then the code
+# that uses it. Manual runs from the Actions tab still work.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["prisma/migrations/**"]
+
+concurrency:
+  group: migrate-neon
+  cancel-in-progress: false
 
 permissions:
   contents: read
