@@ -1,0 +1,34 @@
+# Kintovo architecture package (Stage 2)
+
+Prepared 1 December 2026 from the repository, Kintovo's public production endpoints, the n8n instance connected through MCP, and official provider documentation. Facts that could not be verified without console access are marked as such; nothing is assumed.
+
+## Key findings
+
+1. **Production database is behind its migrations.** `/api/health` returns `schema: "behind"`. Run the Neon migration workflow first (roadmap step 0).
+2. **There is no Vercel Blob.** Uploaded files are stored as bytes in Neon Postgres (`StoredObject`), capped at 4 MB on Vercel. Recommendation: move them to Neon Object Storage if the Neon project is in US East, otherwise Cloudflare R2, behind the existing adapter interface (ADR-001).
+3. **n8n is not integrated with Kintovo yet.** It should orchestrate, never hold core records or move money (ADR-005).
+4. **Side effects started after a response (Paga provisioning, transfers, account emails) are not retried.** Add a Postgres transactional outbox (ADR-004).
+5. **The modular monolith on Vercel and Neon is sound** and should be kept (ADR-002, ADR-003).
+6. **The Neon project region could not be read from here.** Vercel functions run in `iad1`. The region decides the storage provider.
+
+## Documents
+
+| Document | Contents |
+|---|---|
+| [current-state-audit.md](current-state-audit.md) | What runs today, how it was verified, workflow traces |
+| [target-architecture.md](target-architecture.md) | What stays, what changes and why, what waits |
+| [system-context.md](system-context.md) | External systems and users |
+| [container-architecture.md](container-architecture.md) | Current and target containers (Mermaid) |
+| [domain-boundaries.md](domain-boundaries.md) | The 19 domains mapped to the code |
+| [database-architecture.md](database-architecture.md) | Neon connections, roles, schema gaps, indexes, migrations |
+| [storage-architecture.md](storage-architecture.md) | Storage options compared, recommendation, interface, file migration |
+| [upload-and-access-flow.md](upload-and-access-flow.md) | Current and target upload and download sequences |
+| [background-processing.md](background-processing.md) | Outbox, job runner, retries |
+| [automation-and-ai.md](automation-and-ai.md) | n8n responsibilities and hosting; AI gateway |
+| [payment-readiness.md](payment-readiness.md) | Multi-asset ledger, adapters, regulatory dependencies |
+| [security-and-access-control.md](security-and-access-control.md) | Access model, RLS decision, environment separation |
+| [scalability-assessment.md](scalability-assessment.md) | 100, 1,000 and 10,000 active-user scenarios |
+| [observability-and-recovery.md](observability-and-recovery.md) | Monitoring, alerts, backups, restore tests, retention |
+| [infrastructure-cost-model.md](infrastructure-cost-model.md) | Known prices and estimates |
+| [migration-roadmap.md](migration-roadmap.md) | Ordered steps and decisions for the owner |
+| [architecture-decisions/](architecture-decisions/) | ADR-001 to ADR-008 |

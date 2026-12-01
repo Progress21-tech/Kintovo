@@ -1,0 +1,84 @@
+# Migration roadmap
+
+Ordered by risk and dependency. Each step is reversible, and anything that touches production data or infrastructure needs explicit owner approval (marked **Approval**).
+
+## Step 0: Production checks (this week, about an hour of owner time)
+
+1. **Approval.** Run the GitHub workflow **Apply database migrations to Neon**, then confirm that `https://kintovo.vercel.app/api/health` returns `200 {"schema":"current"}`. As of 1 December 2026 it returns `503 schema: "behind"`.
+2. Record from the Neon Console in `docs/architecture/current-state-audit.md` §1:
+   - region ID;
+   - plan;
+   - compute minimum and maximum;
+   - scale-to-zero setting;
+   - history retention;
+   - database size, and the size of the `StoredObject` table (`SELECT pg_size_pretty(pg_total_relation_size('"StoredObject"'))`);
+   - whether `DATABASE_URL` uses the `-pooler` host.
+3. Record from Vercel: plan, function region (`iad1` observed), and whether Skew Protection is on. Check that Preview and Production variables do not share a database or keys. Confirm `CRON_SECRET` is set.
+4. **Approval.** Move to Vercel Pro if needed for Skew Protection and frequent crons.
+
+## Step 1: Visibility (week 1–2)
+
+- Sentry for errors, an uptime check on `/api/health`, and the alerts in the observability doc.
+- Enable `pg_stat_statements`. Review the top queries after one week.
+- Write `docs/restore-tests.md` and perform the first branch restore test.
+
+## Step 2: Safer deploys and environments (week 2–3)
+
+- Preview deployments use Neon branches created from a seeded staging branch (Neon's Vercel integration, or a GitHub Action).
+- Separate database roles for the app and for migrations. **Approval**, because it changes production credentials. Test on a branch first.
+- A migration step in GitHub Actions on merge to `main`, behind a protected environment with an approval.
+
+## Step 3: Outbox and job runner (weeks 3–5)
+
+- Additive migration: `OutboxEvent`.
+- Move these to the outbox: Paga provisioning, post-approval Paga transfers, account emails.
+- Job route on a 5-minute Vercel Cron, with dead-letter alerts.
+- Scheduled reconciliation of pending Paga transfers and payouts (read-only status checks; postings use the existing idempotent paths).
+
+## Step 4: Object storage (weeks 5–8)
+
+1. **Approval.** Choose the provider using ADR-001's rule and the region from step 0.
+2. Implement `S3CompatibleStorage`, the presigned upload and completion flow, and the new `FileAsset` fields (additive migration).
+3. Run against a Neon branch copy and a staging bucket. Run the browser journeys.
+4. **Approval.** Switch new uploads in production; existing files are still served from `StoredObject`.
+5. **Approval.** Copy existing files with checksum verification, then dual-read for 14 days.
+6. **Approval**, after a rollback window of at least 30 days: empty `StoredObject`.
+7. Malware scanning: **Approval** to choose between ClamAV and a managed API. Files stay quarantined until scanned.
+
+## Step 5: AI gateway (weeks 6–9, in parallel with step 4)
+
+- Move `scope-service.ts` behind `runCapability()` without changing behaviour.
+- `AiRequest` logging, per-organisation caps, a budget alert.
+- Add a Claude adapter. Add per-capability model configuration.
+- Evaluation sets for brief analysis.
+
+## Step 6: n8n (after step 3)
+
+1. **Approval.** Self-hosted n8n VM with its own Postgres, backups and 2FA.
+2. Signed event delivery from the outbox, and scoped `/api/automation/*` endpoints.
+3. First workflows: weekly project digests, campaign report summaries (AI drafts for human review).
+
+## Step 7: Payments ledger (before any second provider or USDT)
+
+- Additive tables: `Asset`, `LedgerAccount`, `JournalEntry`, `LedgerPosting`, `PaymentIntent`, `ProviderTransaction`, `FxQuote`.
+- Post journal entries alongside today's records (shadow mode). Reconcile daily until they match.
+- Migrate obligation amounts to `BigInt` minor units with an `assetId` (expand/contract).
+- **Approval, plus legal and provider sign-off:** Paga Live; any USDT provider.
+
+## Can wait
+
+Read replicas, Redis or a hosted queue, partitioning, multi-region, a CDN for user files, search engines (Typesense, Elastic), microservices. Revisit each when a measured trigger in `scalability-assessment.md` is reached.
+
+## Decisions that need the owner
+
+| # | Decision | Recommended |
+|---|---|---|
+| 1 | Run the pending production migrations | Yes, now |
+| 2 | Vercel Pro | Yes (Skew Protection, cron cadence) |
+| 3 | Storage provider | Neon Object Storage if the region is us-east-1 or us-east-2, otherwise Cloudflare R2 |
+| 4 | Malware scanning approach | Managed API first if volume is low; ClamAV if cost matters more than operating it |
+| 5 | Monitoring vendor | Sentry plus one uptime checker |
+| 6 | n8n hosting and licence confirmation | Self-hosted Community Edition |
+| 7 | Separate database roles | Yes, after a branch test |
+| 8 | Retention policy | Legal review of the proposal in the observability doc |
+| 9 | Stablecoin provider and network | Not before legal and regulatory sign-off |
