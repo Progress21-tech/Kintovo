@@ -4,7 +4,7 @@
 
 | Work | Trigger | Mechanism | On failure |
 |---|---|---|---|
-| Notification emails | `scheduleNotificationEmails()` after an action | `after()` in the same invocation | Row stays `emailedAt = null`; the daily cron retries. **Durable.** |
+| Notification emails | `scheduleNotificationEmails()` after an action | `after()` in the same invocation | Row stays `emailedAt = null` and the cron retries it for 3 days. **Durable since 1 Dec 2026.** Before that fix, a row was stamped before sending, so an SMTP failure lost the email. |
 | Account emails (verify, reset) | Register, forgot-password | `after()` | Logged only. The user can request again. |
 | Paga virtual-account provisioning | Registration, organisation creation | `after()` | Logged only. **Not retried.** The account has no Paga wallet until someone acts. |
 | Paga compensation transfer | Milestone approval, published campaign content, bonus approval | Awaited after the transaction | The obligation stays `PENDING`. Finance can reconcile manually. |
@@ -64,7 +64,7 @@ Postgres with `SKIP LOCKED` handles thousands of jobs per minute, which is far a
 
 | Workload | Today | Target |
 |---|---|---|
-| Email notifications | `after()` and the daily cron | Unchanged (already durable). Run the cron every 5 minutes on Pro. |
+| Email notifications | `after()` and the daily cron | Unchanged (durable since the 1 Dec 2026 fix). Run the cron every 5 minutes on Pro. |
 | AI brief analysis | Synchronous in the request, with the rules fallback | Keep synchronous for interactive brainstorming (the user waits). Move long analyses, such as portfolio extraction, to jobs. |
 | Portfolio extraction | Not built | Job |
 | Campaign report generation | Report pages query live data | Scheduled snapshot job once volume requires |

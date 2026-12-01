@@ -96,7 +96,7 @@ Route handlers:
 | Mechanism | Used for | Durability |
 |---|---|---|
 | `after()` (runs after the response, in the same function invocation) | Notification emails, account emails, Paga account provisioning, starting a Paga transfer after a webhook | Not durable. A failure is logged and not retried, except for notification emails (below). |
-| `Notification.emailedAt` and the daily cron | Re-sends notification emails that were not delivered | Durable: the notification row acts as an outbox for email |
+| `Notification.emailedAt` and the daily cron | Re-sends notification emails that were not delivered | Durable since 1 Dec 2026: the notification row acts as an outbox for email. A failed send releases its claim and is retried for 3 days; before this fix it was lost. |
 | Vercel Cron `0 7 * * *` → `/api/jobs/notifications` | Task-deadline reminders, the email backlog | Daily. Vercel Hobby allows only daily crons; Pro allows per-minute. |
 | Webhook handlers | Paga account credits, payouts, USD collections | Idempotent on provider IDs and references |
 

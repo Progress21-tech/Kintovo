@@ -1,6 +1,6 @@
 # ADR-008: Monitoring strategy
 
-**Status:** Proposed.
+**Status:** Accepted and built (1 Dec 2026). The owner still needs to add the Sentry DSN and set up the uptime monitor (`docs/monitoring-setup.md`).
 
 - **Current situation.**
   - Structured `request_failed` logs.

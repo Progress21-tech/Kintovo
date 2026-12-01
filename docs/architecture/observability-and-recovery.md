@@ -7,11 +7,11 @@
 | Structured request-error logs | Yes: the `request_failed` JSON event from `instrumentation.ts`, visible in Vercel runtime logs |
 | Health endpoint | Yes: `/api/health` (database and schema) |
 | Audit trail | Yes: the `AuditLog` table |
-| Error alerting | **No** |
-| Uptime monitoring | **No** |
+| Error alerting | **Built, off until configured** (1 Dec 2026): Sentry on the server and in the browser. Needs `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN`. |
+| Uptime monitoring | **Owner to set up**: an external monitor on `/api/health` (`docs/monitoring-setup.md`) |
 | Log retention beyond Vercel's plan default | **No** |
 | Database performance insight | Neon Console metrics only. `pg_stat_statements` status not known. |
-| Job, webhook, AI cost and reconciliation monitoring | **No** |
+| Job, webhook and payment monitoring | **Yes** (1 Dec 2026). `src/server/system-health.ts` checks stuck Paga transfers and payouts, unreimbursed reversals, failed provisioning, unprocessed webhooks, failed obligations, the email backlog, schema status and missing configuration. They are shown at `/workspace/admin/health` and emailed to Admins by the scheduled job when the set of problems changes. AI cost: deferred with the AI work. |
 | Backups | Neon's point-in-time history only. Window not verified. **No restore has been tested.** |
 | Disaster recovery plan | **None** |
 

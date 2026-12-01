@@ -18,7 +18,13 @@ Ordered by risk and dependency. Each step is reversible, and anything that touch
 
 ## Step 1: Visibility (week 1–2)
 
-- Sentry for errors, an uptime check on `/api/health`, and the alerts in the observability doc.
+- **Built 1 Dec 2026:**
+  - Sentry integration (switched off until `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN` are set);
+  - the staff **System health** page (`/workspace/admin/health`);
+  - an Admin alert digest from the scheduled job.
+- **Owner to do:**
+  - create the Sentry project and set the DSNs in Vercel;
+  - create an uptime monitor on `/api/health` (see `docs/monitoring-setup.md`).
 - Enable `pg_stat_statements`. Review the top queries after one week.
 - Write `docs/restore-tests.md` and perform the first branch restore test.
 
