@@ -296,6 +296,7 @@ model User {
   disputesAssigned Dispute[]    @relation("DisputeReviewer")
   disputeNotes    DisputeNote[]
   @@index([lastActiveAt, disabledAt, bannedAt])
+  uploadSessions UploadSession[] @relation("UploadSessionOwner")
 }
 
 model Organisation {
@@ -1231,6 +1232,10 @@ model FileAsset {
   ownerId           String
   purpose           FileAssetPurpose
   storageKey        String           @unique
+  /// Where the bytes live: "LEGACY" (the deployment's database or local-disk driver, used by
+  /// every file stored before object storage) or "S3" (Neon Object Storage / S3-compatible).
+  storageProvider   String           @default("LEGACY")
+  bucket            String?
   originalName      String
   contentType       String
   sizeBytes         Int
@@ -1350,4 +1355,24 @@ model OutboxEvent {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   @@index([status, runAfter])
+}
+
+/// A direct browser upload in progress (storage-architecture.md §6). The browser receives a
+/// short-lived presigned PUT for `storageKey`; the form then submits this record's id, and the
+/// server verifies the object (size and file signature) before creating a FileAsset.
+model UploadSession {
+  id           String    @id @default(cuid())
+  ownerId      String
+  storageKey   String    @unique
+  bucket       String
+  originalName String
+  contentType  String
+  sizeBytes    Int
+  sha256       String
+  expiresAt    DateTime
+  completedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  owner        User      @relation("UploadSessionOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  @@index([ownerId, createdAt])
+  @@index([completedAt, expiresAt])
 }
