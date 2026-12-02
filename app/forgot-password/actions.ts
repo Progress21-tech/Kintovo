@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { db } from "@/server/db";
 import { sendAccountEmail } from "@/server/email";
 import { consumeRateLimit, rateLimitKey } from "@/server/rate-limit";
+import { absoluteUrl } from "@/lib/app-url";
 
 export async function requestPasswordReset(_state: { message?: string; error?: string }, formData: FormData): Promise<{ message?: string; error?: string }> {
   const email = z.email().safeParse(formData.get("email"));
@@ -21,8 +22,7 @@ export async function requestPasswordReset(_state: { message?: string; error?: s
     const token = createHash("sha256").update(raw).digest("hex");
     await db.verificationToken.deleteMany({ where: { identifier: user.email, purpose: "password_reset" } });
     await db.verificationToken.create({ data: { identifier: user.email, token, purpose: "password_reset", expires: new Date(Date.now() + 1000 * 60 * 30) } });
-    const url = `${process.env.AUTH_URL ?? "http://localhost:3000"}/reset-password?token=${raw}`;
-    try { await sendAccountEmail(user.email, "Reset your Kintovo password", url); }
+    try { await sendAccountEmail(user.email, "Reset your Kintovo password", absoluteUrl(`/reset-password?token=${raw}`)); }
     catch { return { error: "Password recovery email is not configured. Contact the platform administrator." }; }
   }
   return { message: "If an account uses that email, a password reset link has been sent." };

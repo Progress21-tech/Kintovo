@@ -27,7 +27,7 @@ Privacy: Kintovo sends no cookies, headers, form contents or link parameters to 
 Use any external uptime service, such as Better Stack, UptimeRobot or Checkly. Most have a free plan.
 
 1. Create an HTTP monitor:
-   - **URL:** `https://kintovo.vercel.app/api/health` (or your custom domain)
+   - **URL:** `https://kintovo.xyz/api/health` once the custom domain is live (docs/custom-domain-setup.md); until then `https://kintovo.vercel.app/api/health`
    - **Interval:** 1–3 minutes
    - **Expect:** status `200`, and optionally a body containing `"status":"ok"`
 2. Send alerts to your email and phone. Alert after 2 failed checks in a row, to ignore brief blips.

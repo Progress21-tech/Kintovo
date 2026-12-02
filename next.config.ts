@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
+import { canonicalHostRedirects } from "./src/lib/app-url";
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -42,6 +43,11 @@ const nextConfig: NextConfig = {
     // `import { X } from "@phosphor-icons/react"` to per-icon imports so the client
     // bundle only ships the icons actually used (the sidebar is on every workspace page).
     optimizePackageImports: ["@phosphor-icons/react"],
+  },
+  // Sends page visits on other hosts to the canonical domain once CANONICAL_HOST_REDIRECT=true
+  // (docs/custom-domain-setup.md). Off by default; API routes are never redirected.
+  async redirects() {
+    return canonicalHostRedirects();
   },
   async headers() {
     return [

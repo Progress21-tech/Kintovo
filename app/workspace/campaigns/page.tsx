@@ -7,6 +7,7 @@ import { platformFlag } from "@/server/settings";
 import { CampaignRatingForm } from "./CampaignRatingForm";
 import { createCampaign, inviteCampaignCreators, recordPublishedContent, respondCampaignInvitation, reviewCampaignContent, submitCampaignContent, submitManualAttribution, updateCampaignStatus } from "./actions";
 import { safeExternalHref } from "@/lib/safe-href";
+import { appOrigin } from "@/lib/app-url";
 
 export default async function CampaignsPage({ searchParams }: { searchParams: Promise<{ created?: string; error?: string }> }) {
   const user = await requireUser();
@@ -46,7 +47,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   }
   const ratingText = (creatorUserId: string) => { const result = creatorReputation.get(creatorUserId); return result?.count ? `${(result.sum / result.count).toFixed(1)}/5 · ${result.count} ratings` : "No project ratings yet"; };
   const canCreate = managerIds.length > 0;
-  const referralBase = process.env.AUTH_URL ?? "http://localhost:3000";
+  const referralBase = appOrigin();
   return <main className="app-main">
     <PageHeader eyebrow="Creator partnerships" title="Campaigns" description="Invite creators, agree on rights and compensation, review content, and record campaign performance. Referral conversions entered here are manual records pending review, not provider-verified sales." />
     {error && <p className="form-alert" role="alert">Campaign not saved: {error.slice(0, 300)}</p>}

@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { appOrigin } from "@/lib/app-url";
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({
@@ -65,7 +66,7 @@ export async function sendNotificationEmail(to: string, title: string, body: str
   const host = process.env.SMTP_HOST;
   const from = process.env.EMAIL_FROM;
   if (!host || !from) return;
-  const base = process.env.AUTH_URL ?? "http://localhost:3000";
+  const base = appOrigin();
   const url = href ? new URL(href.startsWith("/") && !href.startsWith("//") && !href.startsWith("/\\") ? href : "/workspace/notifications", base).toString() : new URL("/workspace/notifications", base).toString();
   const transporter = nodemailer.createTransport({
     host,

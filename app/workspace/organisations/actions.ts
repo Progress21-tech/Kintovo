@@ -12,6 +12,7 @@ import { canAssignOrganisationRole } from "@/server/permissions";
 import { sendAccountEmail } from "@/server/email";
 import { enqueue, kickOutbox } from "@/server/outbox";
 import { OUTBOX_TYPES, outboxKeys } from "@/server/outbox-handlers";
+import { absoluteUrl } from "@/lib/app-url";
 
 const organisationSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -92,9 +93,8 @@ export async function inviteOrganisationMember(_state: { error?: string; success
     } });
     await tx.auditLog.create({ data: { actorId: user.id, action: "ORGANISATION_INVITATION_SENT", entityType: "Organisation", entityId: parsed.data.organisationId, metadata: { email: parsed.data.email, role: parsed.data.role } } });
   });
-  const url = `${process.env.AUTH_URL ?? "http://localhost:3000"}/invitations/accept?token=${rawToken}`;
   try {
-    await sendAccountEmail(parsed.data.email, `Invitation to join ${organisation.name} on Kintovo`, url);
+    await sendAccountEmail(parsed.data.email, `Invitation to join ${organisation.name} on Kintovo`, absoluteUrl(`/invitations/accept?token=${rawToken}`));
   } catch {
     return { error: "The invitation was saved but could not be emailed. Check SMTP settings, then send a new invitation." };
   }

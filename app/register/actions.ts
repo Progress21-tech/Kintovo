@@ -14,6 +14,7 @@ import { enqueue, kickOutbox } from "@/server/outbox";
 import { OUTBOX_TYPES, outboxKeys } from "@/server/outbox-handlers";
 import { emitAutomationEvent } from "@/server/automation";
 import { reportError } from "@/server/ops";
+import { absoluteUrl } from "@/lib/app-url";
 
 const requireEmailVerification = process.env.REQUIRE_EMAIL_VERIFICATION === "true";
 
@@ -112,9 +113,8 @@ export async function registerAccount(_state: { error?: string; success?: string
     });
     kickOutbox();
     if (requireEmailVerification) {
-      const verifyUrl = `${process.env.AUTH_URL ?? "http://localhost:3000"}/verify-email?token=${token}`;
       try {
-        await sendAccountEmail(parsed.data.email, "Verify your Kintovo account", verifyUrl);
+        await sendAccountEmail(parsed.data.email, "Verify your Kintovo account", absoluteUrl(`/verify-email?token=${token}`));
       } catch (error) {
         await reportError("signup_verification_email_failed", error, { email: maskEmail(parsed.data.email) });
         return { error: "Your account was created, but we could not send the verification email. Please contact support." };

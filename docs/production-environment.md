@@ -16,7 +16,7 @@ DIRECT_URL="postgresql://USER:PASSWORD@DIRECT_HOST/DBNAME?sslmode=verify-full"
 
 # Generate a unique random secret. Never reuse the example text.
 AUTH_SECRET="GENERATE_A_UNIQUE_RANDOM_SECRET"
-AUTH_URL="https://YOUR_PROJECT.vercel.app"
+AUTH_URL="https://kintovo.xyz"   # canonical domain; see docs/custom-domain-setup.md
 AUTH_TRUST_HOST="true"
 
 # Email verification is optional; set this to "true" only when SMTP delivery is configured.
@@ -77,7 +77,7 @@ With `REQUIRE_EMAIL_VERIFICATION=true`, users receive a verification email after
 
 Create a Google OAuth Web application and add this authorised redirect URI:
 
-`https://YOUR-AUTH-URL.vercel.app/api/auth/callback/google`
+`https://kintovo.xyz/api/auth/callback/google` (keep the old `kintovo.vercel.app` URI until the move in docs/custom-domain-setup.md is finished)
 
 Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the same Vercel environment as `AUTH_URL`, then redeploy. Google-verified accounts are treated as email-verified. Google sign-in creates an account without a password, so the user must continue using Google for that account.
 
