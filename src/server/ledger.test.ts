@@ -86,11 +86,11 @@ describe("ledger projection and reconciliation (database)", { skip: !enabled && 
 
   test("reconciliation agrees with the payment records, and flags a disagreement", async () => {
     const { reconcileLedger } = await import("./ledger-projector");
-    const mine = (issues: { detail: string }[]) => issues.filter((issue) => ids.users.some((id) => issue.detail.includes(id)) || ids.accounts.some((id) => issue.detail.includes(id)));
+    const mine = <T extends { detail: string }>(issues: T[]) => issues.filter((issue) => ids.users.some((id) => issue.detail.includes(id)) || ids.accounts.some((id) => issue.detail.includes(id)));
     assert.deepEqual(mine((await reconcileLedger()).issues), []);
     await db.pagaAccount.update({ where: { id: ids.accounts[0] }, data: { lastBalanceMinor: BigInt(399000) } });
     const flagged = mine((await reconcileLedger()).issues);
     assert.equal(flagged.length, 1);
-    assert.equal((flagged[0] as { kind: string }).kind, "WALLET_MISMATCH");
+    assert.equal(flagged[0].kind, "WALLET_MISMATCH");
   });
 });
