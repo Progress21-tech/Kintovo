@@ -128,3 +128,14 @@ Note on the brief: it refers to a "Vercel storage implementation". Kintovo has n
 2. **Scheduled jobs:** the jobs heartbeat needs one daily cycle after this deploy.
 
 Both are owner actions that take a few minutes. Once both pass and are recorded, Stage 3 can be marked complete.
+
+## Status update, 2026-12-02 (evening)
+
+Both critical items in F are now verified in production:
+
+1. **Database recovery: PASS.** Two drills ran against production with the read-only role `drill_readonly`, and both are recorded in `docs/restore-tests.md`:
+   - Neon branch drill (run 46983762451): a current-data branch of production verified complete and consistent. A past-data (earlier moment) drill is still recommended.
+   - Backup drill (run 46985887161): a full `pg_dump` restored outside Neon and verified (tables, row counts, migrations, file hashes, ledger balance).
+2. **Scheduled jobs: PASS.** `/api/health/jobs` reported both jobs ok after a daily cycle.
+
+**Stage 3 is complete for its critical items.** The non-critical items in E (owner configuration checks, spend decisions, off-provider backups, separate application database roles) stay open and do not block Stage 4.
