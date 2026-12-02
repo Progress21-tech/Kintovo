@@ -56,6 +56,21 @@ Rules:
 
 Adapter interface additions: `quote()`, `supportedAssets()`, `parseWebhook()` (verify and normalise), and `capabilities` per asset and network.
 
+## Implementation status (2 December 2026): shadow mode
+
+**Built:**
+- `LedgerAsset` (USD and USDT kept separate; USDT refused until a network is approved), `LedgerAccount`, `JournalEntry` (one per idempotency key) and `LedgerPosting` (signed minor units).
+- `src/server/ledger.ts`: every entry must balance per asset.
+- `src/server/ledger-projector.ts`: projects existing records (obligations, confirmed Paga transfers, Paga wallet movements) into the ledger, idempotently, daily and on each System health view. It reconciles payable balances against open obligations and wallet balances against Paga's last reported balance.
+- System health shows a "Payment ledger (shadow)" check.
+
+**Deliberately not done yet:**
+- Making the ledger authoritative.
+- Changing `CompensationObligation.amount` to `BigInt` minor units.
+- `PaymentIntent`, `ProviderTransaction` and `FxQuote`.
+
+These follow once reconciliation has been clean for a sustained period and a second provider or USDT is approved. No payment flow reads or writes the ledger today.
+
 ## 4. What needs approval before any live money moves
 
 | Dependency | Why |

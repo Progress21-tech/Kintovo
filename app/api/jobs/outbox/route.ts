@@ -3,6 +3,7 @@ import { processOutbox } from "@/server/outbox";
 import { enqueueRecoverySweep } from "@/server/outbox-handlers";
 import { cleanupUploadSessions } from "@/server/storage";
 import { purgeExpiredRecords } from "@/server/housekeeping";
+import { projectLedger } from "@/server/ledger-projector";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -24,7 +25,8 @@ async function run(request: Request) {
   }
   const uploads = await cleanupUploadSessions().catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
   const housekeeping = await purgeExpiredRecords().catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
-  return Response.json({ sweep, ...totals, uploads, housekeeping });
+  const ledger = await projectLedger().catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
+  return Response.json({ sweep, ...totals, uploads, housekeeping, ledger });
 }
 
 export async function GET(request: Request) { return run(request); }

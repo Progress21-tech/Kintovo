@@ -64,7 +64,7 @@ Ordered by risk and dependency. Each step is reversible, and anything that touch
 2. Signed event delivery from the outbox, and scoped `/api/automation/*` endpoints.
 3. First workflows: weekly project digests, campaign report summaries (AI drafts for human review).
 
-## Step 7: Payments ledger (before any second provider or USDT)
+## Step 7: Payments ledger (shadow mode built 2 December 2026; see payment-readiness.md status)
 
 - Additive tables: `Asset`, `LedgerAccount`, `JournalEntry`, `LedgerPosting`, `PaymentIntent`, `ProviderTransaction`, `FxQuote`.
 - Post journal entries alongside today's records (shadow mode). Reconcile daily until they match.

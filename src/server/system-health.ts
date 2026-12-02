@@ -1,6 +1,7 @@
 import { db } from "@/server/db";
 import { getSchemaStatus } from "@/server/schema-status";
 import { objectStorage, objectStorageForUploads } from "@/server/object-storage";
+import { projectLedger, reconcileLedger } from "@/server/ledger-projector";
 
 /**
  * Operational health checks built from Kintovo's own tables. They answer "is anything stuck
@@ -73,6 +74,12 @@ export async function collectSystemHealth(): Promise<HealthCheck[]> {
     catch (error) { storageProblem = `Object storage did not answer correctly (${error instanceof Error ? error.message : "unknown error"}). Check OBJECT_STORAGE_ENDPOINT, the bucket and the access key.`; }
   }
 
+  // Shadow ledger (ADR-007): compared with the authoritative payment records.
+  // Bring the projection up to date first (idempotent and cheap once caught up), so a fresh
+  // deploy does not report every open obligation as a difference before the daily job runs.
+  const ledger = await projectLedger().then(() => reconcileLedger()).catch((error) => ({ issues: [{ kind: "UNBALANCED_ENTRY" as const, detail: `Reconciliation failed: ${error instanceof Error ? error.message : String(error)}` }], checkedPayables: 0, checkedWallets: 0 }));
+  const unbalanced = ledger.issues.filter((issue) => issue.kind === "UNBALANCED_ENTRY").length;
+
   const production = process.env.NODE_ENV === "production";
   const onVercel = Boolean(process.env.VERCEL);
   const smtp = Boolean(process.env.SMTP_HOST && process.env.EMAIL_FROM);
@@ -124,6 +131,12 @@ export async function collectSystemHealth(): Promise<HealthCheck[]> {
         ? [accountsFailed && `${plural(accountsFailed, "account")} failed to provision`, accountsPendingLong && `${accountsPendingLong} still pending after 1 hour`].filter(Boolean).join("; ") + ". The background queue retries setup automatically; tasks that give up are listed below."
         : "No failed or pending accounts.",
       "/workspace/admin/webhooks"),
+    check("ledger", "Payments", "Payment ledger (shadow)",
+      unbalanced ? "fail" : ledger.issues.length ? "warn" : "ok",
+      ledger.issues.length
+        ? `${plural(ledger.issues.length, "difference")} between the shadow ledger and the payment records: ${ledger.issues.slice(0, 3).map((issue) => issue.detail).join(" ")}${ledger.issues.length > 3 ? " …" : ""}`
+        : `Matches the payment records (${ledger.checkedPayables} payable balances, ${ledger.checkedWallets} wallets checked). Shadow mode: payments still use the existing records.`,
+      "/workspace/operations/finance"),
     check("usdCollections", "Payments", "USD collections",
       usdFailedRecently || usdTopUpPendingLong ? "warn" : "ok",
       usdFailedRecently || usdTopUpPendingLong
