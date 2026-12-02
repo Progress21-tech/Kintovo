@@ -1,6 +1,6 @@
 # Restore test log
 
-Record every database restore test here (procedure: docs/operations-runbook.md §1).
+Record every database restore test here: Neon branch restores (docs/operations-runbook.md §1) and restore drills from a full backup (§1b). Also note the CI rehearsal results that prove the drill itself works.
 
 | Date | Restore point | Time to usable | Checks | Result | By |
 |---|---|---|---|---|---|

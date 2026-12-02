@@ -13,6 +13,7 @@ import { privacyVersion, termsVersion } from "@/server/policies";
 import { enqueue, kickOutbox } from "@/server/outbox";
 import { OUTBOX_TYPES, outboxKeys } from "@/server/outbox-handlers";
 import { emitAutomationEvent } from "@/server/automation";
+import { reportError } from "@/server/ops";
 
 const requireEmailVerification = process.env.REQUIRE_EMAIL_VERIFICATION === "true";
 
@@ -64,7 +65,7 @@ export async function registerAccount(_state: { error?: string; success?: string
       consumeRateLimit(rateLimitKey("register-ip", ip), 20, 60 * 60),
     ]);
   } catch (error) {
-    console.error("Signup rate-limit check failed", error);
+    await reportError("signup_rate_limit_check_failed", error);
     return { error: "Signup is temporarily unavailable. Please try again later." };
   }
   if (!allowed.every(Boolean)) {
@@ -115,7 +116,7 @@ export async function registerAccount(_state: { error?: string; success?: string
       try {
         await sendAccountEmail(parsed.data.email, "Verify your Kintovo account", verifyUrl);
       } catch (error) {
-        console.error("[Kintovo auth] signup verification email delivery failed", { email: maskEmail(parsed.data.email), error });
+        await reportError("signup_verification_email_failed", error, { email: maskEmail(parsed.data.email) });
         return { error: "Your account was created, but we could not send the verification email. Please contact support." };
       }
     }
@@ -124,7 +125,7 @@ export async function registerAccount(_state: { error?: string; success?: string
       console.warn("[Kintovo auth] signup rejected: email already exists", { email: maskEmail(parsed.data.email) });
       return { error: "An account with that email already exists." };
     }
-    console.error("[Kintovo auth] signup account creation failed", { email: maskEmail(parsed.data.email), error });
+    await reportError("signup_account_creation_failed", error, { email: maskEmail(parsed.data.email) });
     return { error: "We could not create your account right now. Please try again later." };
   }
   console.info("[Kintovo auth] signup accepted", { email: maskEmail(parsed.data.email), requireEmailVerification });

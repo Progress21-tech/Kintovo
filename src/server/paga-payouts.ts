@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { db } from "@/server/db";
 import { chargePagaSubsidiaryAccount, depositPagaToBank, getPagaBankTransferStatus, getPagaBusinessAccountBalance, getPagaSubsidiaryAccountBalance, topUpPagaSubsidiaryAccount, validatePagaBankAccount } from "@/server/paga";
 import { decryptPagaBankAccountNumber } from "@/server/paga-bank-vault";
+import { reportError } from "@/server/ops";
 
 function newReference(prefix: "KNTCHG" | "KNTPAY" | "KNTVAL") {
   return `${prefix}${randomBytes(12).toString("hex")}`;
@@ -82,7 +83,7 @@ export async function approvePagaWithdrawal(input: { requestId: string; reviewer
     await db.pagaPayout.update({ where: { id: payout.id }, data: { chargeCompletedAt: new Date(), chargeTransactionId: typeof charge.transactionId === "string" ? charge.transactionId : null, failureReason: null } });
     await startPagaBankTransfer(payout.id);
   } catch (error) {
-    console.error("Paga withdrawal charge needs reconciliation", { payoutId: payout.id, error });
+    await reportError("paga_withdrawal_charge_unconfirmed", error, { payoutId: payout.id });
     await db.pagaPayout.update({ where: { id: payout.id }, data: { failureReason: "Paga charge result is unconfirmed. Check the Paga callback or transaction record before retrying." } });
   }
 }
@@ -149,7 +150,7 @@ export async function startPagaBankTransfer(payoutId: string) {
       await db.pagaPayout.update({ where: { id: payout.id }, data: { failureReason: typeof result.message === "string" ? result.message.slice(0, 500) : "Paga has not confirmed the bank transfer. Reconcile before retrying." } });
     }
   } catch (error) {
-    console.error("Paga bank payout submission needs reconciliation", { payoutId: payout.id, error });
+    await reportError("paga_bank_payout_unconfirmed", error, { payoutId: payout.id });
     await db.pagaPayout.update({ where: { id: payout.id }, data: { failureReason: "Paga bank-transfer result is unconfirmed. Check transaction status before retrying." } });
   }
 }

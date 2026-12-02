@@ -8,6 +8,7 @@ import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { createPagaUsdCollection, getPagaUsdCollectionStatus, topUpPagaSubsidiaryAccount } from "@/server/paga";
 import { ensurePagaOrganisationAccount } from "@/server/paga-accounts";
+import { reportError } from "@/server/ops";
 
 const usdFundingSchema = z.object({
   amountNgn: z.coerce.number().int().min(1000).max(1_000_000_000),
@@ -80,14 +81,14 @@ export async function createUsdFundingRequest(_state: { error?: string; success?
       }
       await db.pagaUsdCollection.update({ where: { id: payment.id }, data: { responseData: JSON.parse(JSON.stringify(response)) } });
     } catch (error) {
-      console.error("Paga USD funding request outcome is unconfirmed", { referenceNumber, error });
+      await reportError("paga_usd_funding_unconfirmed", error, { referenceNumber });
       await db.pagaUsdCollection.update({ where: { id: payment.id }, data: { failureReason: "Provider request outcome unknown: Paga did not confirm whether it created these instructions. Check this reference's status before creating another request." } });
       return { error: `Paga did not confirm request ${referenceNumber}. Check its status before creating another request.` };
     }
     revalidatePath("/workspace/funding");
     return { success: `USD payment instructions created. Reference: ${referenceNumber}` };
   } catch (error) {
-    console.error("Paga USD funding request could not be created", { organisationId: membership.organisation.id, error });
+    await reportError("paga_usd_funding_request_failed", error, { organisationId: membership.organisation.id });
     return { error: "Paga Sandbox is not ready for USD collection. Check the server configuration and try again." };
   }
 }
@@ -102,7 +103,7 @@ export async function retryPagaAccountProvisioning(_state: { error?: string; suc
     if (account.status !== "ACTIVE") return { error: account.provisioningError ?? "Paga Sandbox account setup is not enabled for this deployment yet." };
     return { success: "Paga confirmed the organisation account is active." };
   } catch (error) {
-    console.error("Paga organisation account retry failed", { organisationId: membership.organisationId, error });
+    await reportError("paga_organisation_account_retry_failed", error, { organisationId: membership.organisationId });
     return { error: "Paga Sandbox account provisioning failed. Check the server configuration and try again." };
   }
 }
@@ -154,7 +155,7 @@ export async function verifyUsdFundingRequest(_state: { error?: string; success?
     revalidatePath("/workspace/funding");
     return { success: "Paga confirms the payment was captured. Kintovo is waiting for the callback’s conversion details before crediting the NGN account." };
   } catch (error) {
-    console.error("Paga USD payment status check failed", { referenceNumber: payment.referenceNumber, error });
+    await reportError("paga_usd_status_check_failed", error, { referenceNumber: payment.referenceNumber });
     return { error: "Could not check this funding request with Paga. Try again later." };
   }
 }

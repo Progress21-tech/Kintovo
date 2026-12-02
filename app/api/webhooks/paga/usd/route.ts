@@ -3,6 +3,7 @@ import { db } from "@/server/db";
 import { getPagaConfiguration, getPagaUsdCollectionStatus } from "@/server/paga";
 import { enqueue, kickOutbox } from "@/server/outbox";
 import { OUTBOX_TYPES, outboxKeys } from "@/server/outbox-handlers";
+import { reportError } from "@/server/ops";
 
 function toMinor(value: unknown) {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
@@ -98,7 +99,7 @@ export async function POST(request: Request) {
     kickOutbox(outboxKeys.usdTopUp(payment.id));
     return NextResponse.json({ status: "SUCCESS" });
   } catch (error) {
-    console.error("Paga USD webhook processing failed", { referenceNumber: payment.referenceNumber, error });
+    await reportError("paga_usd_webhook_failed", error, { referenceNumber: payment.referenceNumber });
     return NextResponse.json({ status: "RETRY" }, { status: 503 });
   }
 }

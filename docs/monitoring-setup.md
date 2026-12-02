@@ -34,6 +34,14 @@ Use any external uptime service, such as Better Stack, UptimeRobot or Checkly. M
 
 This endpoint returns `503` if the database is unreachable, or if a deploy needs database updates that haven't been applied yet. The second case is what happened on 1 December 2026.
 
+3. **Add a second monitor for the scheduled jobs** (Stage 3). The health alerts below are sent *by* a scheduled job, so if the jobs stop, nothing would tell you. This monitor still works when they stop:
+   - **URL:** `https://kintovo.vercel.app/api/health/jobs`
+   - **Interval:** 60 minutes (the jobs run daily, so checking more often adds nothing)
+   - **Expect:** status `200`
+   - Add it **after both jobs have run once** following the deploy (after 07:30 UTC). Until then it returns `503` with `"never"`.
+
+   It returns `503` when a job has not completed a run for more than 26 hours, or its last run failed. The body names the job and its state (`ok`, `late`, `failed` or `never`), and nothing else. System health → **Scheduled jobs** shows when each job last ran.
+
 ## Step 3: Make sure the health alerts can reach you
 
 The health alerts are sent by the scheduled job that runs daily at 07:00 UTC. They need:
@@ -42,7 +50,7 @@ The health alerts are sent by the scheduled job that runs daily at 07:00 UTC. Th
 - Email settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`). Without them, alerts appear only as in-app notifications.
 - At least one account with the **Admin** platform role and a real email address.
 
-The System health page shows a warning if `CRON_SECRET` or email is missing.
+The System health page shows a warning if `CRON_SECRET` or email is missing, or if a job is late or failed.
 
 On Vercel Hobby the job runs once a day. On Pro, change the schedule in `vercel.json` to every 15 minutes (`*/15 * * * *`) so alerts arrive within minutes.
 

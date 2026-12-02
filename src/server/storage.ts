@@ -215,7 +215,12 @@ export async function storeFormUpload(formData: FormData, field: string, folder:
   if (!session) return { error: "The uploaded file has expired. Attach it again." };
   const head = await store.head(session.storageKey);
   if (!head) return { error: "The file upload did not finish. Attach the file again." };
-  if (head.sizeBytes !== session.sizeBytes) return { error: "The uploaded file does not match what was selected. Attach it again." };
+  if (head.sizeBytes !== session.sizeBytes) {
+    // Removed now rather than by the daily cleanup: a mismatched object may be far larger than
+    // the size the server approved.
+    await store.remove(session.storageKey).catch(() => {});
+    return { error: "The uploaded file does not match what was selected. Attach it again." };
+  }
   const check = validateUpload({ name: session.originalName, type: session.contentType, size: head.sizeBytes, head: await store.readStart(session.storageKey) }, directUploadMaxBytes(session.contentType));
   if (!check.ok) {
     await store.remove(session.storageKey).catch(() => {});

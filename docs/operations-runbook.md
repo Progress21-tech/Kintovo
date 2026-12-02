@@ -20,6 +20,24 @@ A backup you've never restored isn't a backup. Neon keeps a history of the datab
 
 **Targets:** lose no more than 15 minutes of data (the restore can be to any moment), and be back online within 2 hours.
 
+## 1b. Restore drill from a full backup (monthly, about 10 minutes, no Neon access needed)
+
+Neon's history (section 1) is short on the Free plan (6 hours) and lives with the same provider as the database. The restore drill proves that a complete, independent copy can be taken and restored:
+
+1. GitHub → **Actions** → **Restore drill (database backup)** → **Run workflow**.
+2. The workflow reads production and takes a full `pg_dump`. It restores the dump into a throwaway database, then checks:
+   - every table is present;
+   - row counts match production;
+   - every migration is applied;
+   - each file stored in the database still matches its SHA-256;
+   - the ledger balances.
+   The dump is then deleted. Nothing is uploaded or kept, and the public log shows only table names and pass or fail.
+3. Copy the result and the two timings from the run's summary into `docs/restore-tests.md`.
+
+If the drill fails, the backup is not usable: treat it as an incident and check the failure line before the next deploy. CI rehearses the same steps on its test database on every push, so a failure points at production data or access rather than at the drill itself.
+
+Keeping backups *outside* Neon (for example an encrypted nightly dump in a separate storage account) is not set up. It needs an owner decision on where the copy lives and who holds the key (docs/stage3-infrastructure-report-2026-12-02.md, E).
+
 ## 2. Find slow database queries (before buying more database capacity)
 
 1. In the Neon Console → **SQL editor** (on `main`), run once:
@@ -47,6 +65,8 @@ A backup you've never restored isn't a backup. Neon keeps a history of the datab
 4. If it involves money, check **System health** and **Finance operations** before retrying anything. Background tasks never pay twice, but manual actions should be checked first.
 
 ## 5. Routine checks (weekly, 5 minutes)
+
+- **System health → Scheduled jobs:** both jobs ran in the last day.
 
 - **System health:** every row OK, and no background tasks listed.
 - **Sentry:** no new unresolved issues.

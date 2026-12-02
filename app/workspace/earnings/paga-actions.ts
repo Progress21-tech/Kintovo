@@ -9,6 +9,7 @@ import { db } from "@/server/db";
 import { getPagaBanks, getPagaSubsidiaryAccountBalance, validatePagaBankAccount } from "@/server/paga";
 import { encryptPagaBankAccountNumber } from "@/server/paga-bank-vault";
 import { ensurePagaUserAccount } from "@/server/paga-accounts";
+import { reportError } from "@/server/ops";
 
 async function requireTalentAccount() {
   const user = await requireUser();
@@ -32,7 +33,7 @@ export async function getPagaBankOptions() {
     });
     return { banks };
   } catch (error) {
-    console.error("Paga bank list could not be loaded", { error });
+    await reportError("paga_bank_list_failed", error);
     return { error: "Paga bank list is unavailable. Check Sandbox setup and try again." };
   }
 }
@@ -45,7 +46,7 @@ export async function retryPagaUserAccount(_state: { error?: string; success?: s
     if (account.status !== "ACTIVE" || !account.accountNumber) return { error: account.provisioningError ?? "Paga Sandbox has not confirmed this account yet." };
     return { success: "Paga confirmed your NGN account." };
   } catch (error) {
-    console.error("Paga user account retry failed", { userId: user.id, error });
+    await reportError("paga_user_account_retry_failed", error, { userId: user.id });
     return { error: "Paga Sandbox account provisioning failed. Check the server configuration and try again." };
   }
 }
@@ -64,7 +65,7 @@ export async function refreshPagaUserBalance(_state: { error?: string; success?:
     revalidatePath("/workspace/earnings");
     return { success: "Your Paga balance was refreshed." };
   } catch (error) {
-    console.error("Paga user balance refresh failed", { userId: user.id, error });
+    await reportError("paga_user_balance_refresh_failed", error, { userId: user.id });
     return { error: "Could not refresh the Paga balance. Check Sandbox setup and try again." };
   }
 }
@@ -109,7 +110,7 @@ export async function savePagaBankDestination(_state: { error?: string; success?
     revalidatePath("/workspace/earnings");
     return { success: `Paga validated and linked the bank account for ${normalizedAccountHolderName}.` };
   } catch (error) {
-    console.error("Paga bank destination validation failed", { userId: user.id, error });
+    await reportError("paga_bank_destination_validation_failed", error, { userId: user.id });
     return { error: error instanceof Error && error.message.includes("PAGA_BANK_ENCRYPTION_KEY") ? error.message : "Could not validate or save the bank account. Check Paga Sandbox setup and try again." };
   }
 }

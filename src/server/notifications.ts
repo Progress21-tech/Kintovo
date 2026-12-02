@@ -6,6 +6,7 @@ import { sendNotificationEmail } from "@/server/email";
 export { notificationCategories, channelEnabled, labelSimulated } from "@/server/notification-rules";
 export type { NotificationCategory, PreferenceRow } from "@/server/notification-rules";
 import { channelEnabled, labelSimulated, notificationCategories, type NotificationCategory } from "@/server/notification-rules";
+import { reportError } from "@/server/ops";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 export type NotifyInput = { userId: string; category: NotificationCategory; title: string; body: string; href?: string; simulated?: boolean };
@@ -47,7 +48,7 @@ export async function deliverPendingNotificationEmails(limit = 50) {
       await sendNotificationEmail(item.user.email, item.title, item.body, item.href);
       sent += 1;
     } catch (error) {
-      console.error("Notification email failed", { notificationId: item.id, error: error instanceof Error ? error.message : "unknown" });
+      await reportError("notification_email_failed", error, { notificationId: item.id });
       // Release the claim so the next run retries it (within the 3-day window above).
       // Without this, a temporary SMTP failure lost the email permanently.
       await db.notification.updateMany({ where: { id: item.id }, data: { emailedAt: null } }).catch(() => {});
@@ -63,7 +64,7 @@ export async function deliverPendingNotificationEmails(limit = 50) {
  */
 export function scheduleNotificationEmails() {
   if (!process.env.SMTP_HOST || !process.env.EMAIL_FROM) return;
-  const run = () => deliverPendingNotificationEmails().catch((error) => console.error("Notification email delivery failed", error));
+  const run = () => deliverPendingNotificationEmails().catch((error) => reportError("notification_email_delivery_failed", error));
   try {
     after(run);
   } catch {

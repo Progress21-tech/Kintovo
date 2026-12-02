@@ -2,6 +2,7 @@ import { db } from "@/server/db";
 import { getSchemaStatus } from "@/server/schema-status";
 import { objectStorage, objectStorageForUploads } from "@/server/object-storage";
 import { projectLedger, reconcileLedger } from "@/server/ledger-projector";
+import { jobFreshness, type JobFreshness } from "@/server/ops";
 
 /**
  * Operational health checks built from Kintovo's own tables. They answer "is anything stuck
@@ -80,6 +81,7 @@ export async function collectSystemHealth(): Promise<HealthCheck[]> {
   const ledger = await projectLedger().then(() => reconcileLedger()).catch((error) => ({ issues: [{ kind: "UNBALANCED_ENTRY" as const, detail: `Reconciliation failed: ${error instanceof Error ? error.message : String(error)}` }], checkedPayables: 0, checkedWallets: 0 }));
   const unbalanced = ledger.issues.filter((issue) => issue.kind === "UNBALANCED_ENTRY").length;
 
+  const jobs = await jobFreshness();
   const production = process.env.NODE_ENV === "production";
   const onVercel = Boolean(process.env.VERCEL);
   const smtp = Boolean(process.env.SMTP_HOST && process.env.EMAIL_FROM);
@@ -95,9 +97,7 @@ export async function collectSystemHealth(): Promise<HealthCheck[]> {
     check("errorMonitoring", "Platform", "Error monitoring",
       process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN ? "ok" : production ? "warn" : "ok",
       process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN ? "Sentry is configured." : "SENTRY_DSN is not set, so errors are only in the hosting logs and nobody is alerted."),
-    check("cron", "Platform", "Scheduled jobs",
-      !onVercel || process.env.CRON_SECRET || process.env.JOB_SECRET ? "ok" : "fail",
-      !onVercel || process.env.CRON_SECRET || process.env.JOB_SECRET ? "The job endpoint has a secret configured." : "CRON_SECRET is not set: Vercel Cron calls are rejected, so reminders, email retries and these alerts do not run."),
+    cronCheck(onVercel, jobs),
     check("outbox", "Platform", "Background queue",
       outboxDead ? "fail" : outboxStalled ? "warn" : "ok",
       outboxDead || outboxStalled
@@ -153,6 +153,25 @@ export async function collectSystemHealth(): Promise<HealthCheck[]> {
       storedMb > 2048 || (store && storedMb > 0) ? "warn" : "ok",
       `${storedMb.toLocaleString("en-NG")} MB of uploaded files are stored in Postgres.${store && storedMb > 0 ? " Copy them to object storage with the “Copy files to object storage” workflow." : storedMb > 2048 ? " Plan the move to object storage (ADR-001)." : ""}`),
   ];
+}
+
+/**
+ * Scheduled jobs: the secret must exist on Vercel, and each job must have completed a run
+ * recently (recorded by runJob). Off Vercel (local development) nothing calls the jobs, so
+ * missing runs are not a problem there.
+ */
+export function cronCheck(onVercel: boolean, jobs: JobFreshness[]): HealthCheck {
+  const secret = Boolean(process.env.CRON_SECRET || process.env.JOB_SECRET);
+  if (onVercel && !secret) return check("cron", "Platform", "Scheduled jobs", "fail", "CRON_SECRET is not set: Vercel Cron calls are rejected, so reminders, email retries, the background queue and these alerts do not run.");
+  const when = (date: Date | null) => date ? date.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "never";
+  const problems = jobs.filter((item) => item.state !== "ok" || item.lastOutcome === "partial");
+  if (!problems.length) return check("cron", "Platform", "Scheduled jobs", "ok", `Every job ran on time (${jobs.map((item) => `${item.job}: ${when(item.lastRunAt)}`).join("; ")}).`);
+  const failing = onVercel && problems.some((item) => item.state === "failed" || item.state === "late");
+  const detail = problems.map((item) => item.state === "never" ? `${item.label}: no completed run recorded yet (${item.schedule})`
+    : item.state === "late" ? `${item.label}: last ran ${when(item.lastRunAt)}, expected ${item.schedule}`
+    : item.state === "failed" ? `${item.label}: the last run at ${when(item.lastRunAt)} failed (see Sentry or the Vercel logs)`
+    : `${item.label}: the last run at ${when(item.lastRunAt)} finished with a failed step (see Sentry)`).join("; ");
+  return check("cron", "Platform", "Scheduled jobs", !onVercel ? "ok" : failing ? "fail" : "warn", onVercel ? `${detail}.` : `Not on Vercel, so scheduled jobs are not called here. ${detail}.`);
 }
 
 export function worstStatus(checks: HealthCheck[]): HealthStatus {

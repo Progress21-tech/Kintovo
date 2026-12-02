@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Check out main
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -38,6 +40,10 @@ jobs:
 
       - name: Install project dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Refuse destructive or edited migrations
+        # The same gate as CI, repeated here because this workflow does not wait for CI.
+        run: node scripts/check-migrations.mjs "${{ github.event.before }}"
 
       - name: Prepare candidate database connections
         # Migrations prefer Neon's direct (unpooled) host. If the secret holds the pooled

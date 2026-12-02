@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { db } from "@/server/db";
 import { transferPagaSubsidiaryAccount } from "@/server/paga";
+import { reportError } from "@/server/ops";
 
 function asMinor(value: unknown): bigint | null {
   if (typeof value !== "number" && typeof value !== "string") return null;
@@ -104,7 +105,7 @@ export async function transferApprovedMilestoneCompensation(obligationId: string
     }
     await confirmTransfer(transfer.id, result.transactionId as string, source.id, destination.id, responseSource.newBalance, responseDestination.newBalance);
   } catch (error) {
-    console.error("Paga milestone compensation transfer needs reconciliation", { obligationId, transferId: transfer.id, error });
+    await reportError("paga_compensation_unconfirmed", error, { obligationId, transferId: transfer.id });
     await db.pagaCompensationTransfer.update({ where: { id: transfer.id }, data: { failureReason: "Paga transfer result is unconfirmed. Finance must reconcile using the same reference; do not create another transfer." } });
   }
 }

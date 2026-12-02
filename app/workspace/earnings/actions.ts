@@ -8,6 +8,7 @@ import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { getPagaSubsidiaryAccountBalance } from "@/server/paga";
 import { ngnToMinor } from "@/server/paga-payouts";
+import { reportError } from "@/server/ops";
 
 const reviewDelayMs = 24 * 60 * 60 * 1000;
 
@@ -43,7 +44,7 @@ export async function requestWithdrawal(_state: { error?: string; success?: stri
     }, { isolationLevel: "Serializable" });
   } catch (error) {
     if (error instanceof Error && error.message === "INSUFFICIENT_AVAILABLE_BALANCE") return { error: "The amount exceeds your live Paga balance after pending withdrawal reservations." };
-    console.error("Paga withdrawal request could not be created", { userId: user.id, error });
+    await reportError("paga_withdrawal_request_failed", error, { userId: user.id });
     return { error: "Could not create the withdrawal request. Refresh your Paga balance and try again." };
   }
   revalidatePath("/workspace/earnings");

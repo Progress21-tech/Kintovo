@@ -38,6 +38,8 @@ jobs:
       CHECKPOINT_DISABLE: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the migration check compares with the base commit
 
       - uses: actions/setup-node@v4
         with:
@@ -46,6 +48,15 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Dependency audit (production packages)
+        # Fails on a high or critical advisory in anything that ships to production.
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Migration safety check
+        # Migrations reach production automatically, so destructive SQL and edits to applied
+        # migrations are refused here (scripts/check-migrations.mjs).
+        run: node scripts/check-migrations.mjs "${{ github.event.pull_request.base.sha || github.event.before }}"
 
       - name: Generate the Prisma client
         run: npx prisma generate
@@ -75,3 +86,17 @@ jobs:
             ' "$RUNNER_TEMP/test-output.txt"
             exit 1
           }
+
+      - name: Backup and restore rehearsal (test database)
+        # Runs the same dump, restore and checks as the production restore drill
+        # (restore-drill.yml) against this job's throwaway database, so the drill is known to work.
+        run: |
+          node scripts/restore-drill.mjs snapshot "$DATABASE_URL" "$RUNNER_TEMP/before.json"
+          major="$(node -p "require('$RUNNER_TEMP/before.json').major")"
+          docker run -d --name restore-target -e POSTGRES_PASSWORD=drill -e POSTGRES_DB=restore -p 5433:5432 "postgres:${major}"
+          for i in $(seq 1 30); do docker exec restore-target pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done
+          docker run --rm --network host -v "$RUNNER_TEMP:/work" "postgres:${major}" \
+            pg_dump --format=custom --schema=public --no-owner --no-acl --dbname="$DATABASE_URL" --file=/work/backup.dump
+          docker run --rm --network host -v "$RUNNER_TEMP:/work" "postgres:${major}" \
+            pg_restore --clean --if-exists --no-owner --no-acl --exit-on-error --dbname=postgresql://postgres:drill@localhost:5433/restore /work/backup.dump
+          node scripts/restore-drill.mjs verify postgresql://postgres:drill@localhost:5433/restore "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/before.json"

@@ -16,6 +16,7 @@ Prepared 1 December 2026 from the repository, Kintovo's public production endpoi
 | Backups and restore | Runbook ready | Run the first restore test (`docs/operations-runbook.md`) |
 | n8n bridge (no AI) | Built, off | Host n8n and add the settings (`docs/n8n-setup.md`) |
 | AI gateway | Deferred by the owner | None |
+| **Stage 3 hardening** (2 Dec 2026) | Done, see `docs/stage3-infrastructure-report-2026-12-02.md` | Run the restore drill; add the `/api/health/jobs` monitor |
 
 ## Key findings
 

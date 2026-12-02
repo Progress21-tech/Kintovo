@@ -3,6 +3,7 @@ import { db } from "@/server/db";
 import { getPagaConfiguration, verifyPagaSha512 } from "@/server/paga";
 import { enqueue, kickOutbox } from "@/server/outbox";
 import { OUTBOX_TYPES, outboxKeys } from "@/server/outbox-handlers";
+import { reportError } from "@/server/ops";
 
 const fundingHashFields = ["transactionReference", "transactionDate", "amount", "accountNumber", "timestamp"] as const;
 
@@ -118,7 +119,7 @@ async function handleOperationNotification(body: Record<string, unknown>) {
     });
   } catch (error) {
     if (!(error && typeof error === "object" && "code" in error && error.code === "P2002")) {
-      console.error("Paga subsidiary operation callback could not be recorded", { accountId: account.id });
+      await reportError("paga_account_operation_callback_failed", error, { accountId: account.id });
       return NextResponse.json({ status: "RETRY" }, { status: 500 });
     }
   }
@@ -200,7 +201,7 @@ export async function POST(request: Request) {
     // Paga retries with the same transaction reference. A unique conflict means
     // this signed notification was already applied; acknowledge it idempotently.
     if (!(error && typeof error === "object" && "code" in error && error.code === "P2002")) {
-      console.error("Paga account funding callback could not be recorded", { accountId: account.id });
+      await reportError("paga_account_funding_callback_failed", error, { accountId: account.id });
       return NextResponse.json({ status: "RETRY" }, { status: 500 });
     }
   }
