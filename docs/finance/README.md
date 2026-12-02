@@ -1,0 +1,34 @@
+# Kintovo Stage 4: financial architecture and payment provider approval
+
+Prepared 2 December 2026. Architecture, provider research, compliance due diligence and approval preparation only: **no payment code was changed, no provider was contacted, and no live transaction or setting was touched.**
+
+| # | Document | Contents |
+|---|---|---|
+| A | [01-stage3-verification.md](01-stage3-verification.md) | Stage 3 independently verified: not yet complete (restore drill and job heartbeat unproven); blockers for Stage 5 |
+| B | [02-financial-model.md](02-financial-model.md) | Every money flow in the product today; lifecycles; fund-flow models; founder decisions |
+| C | [03-currency-and-asset-architecture.md](03-currency-and-asset-architecture.md) | Asset registry (NGN, USD, EUR, GBP, USDT per network); amount roles; precision and rounding; worked examples; FX risk |
+| D | [04-ledger-and-reconciliation.md](04-ledger-and-reconciliation.md) | Double-entry ledger (not a wallet); chart of accounts; events; audit; daily reconciliation |
+| E | [05-provider-comparison.md](05-provider-comparison.md) | Paga, Paystack, Flutterwave and Busha against the same criteria, with official sources; recommendation |
+| F | [06-regulatory-assessment.md](06-regulatory-assessment.md) | CBN, SEC, NFIU/SCUML, NDPC and NRS; the November 2026 CBN stablecoin regulations; questions for counsel |
+| G | [07-payment-architecture.md](07-payment-architecture.md) | Modules, adapter interface, lifecycles, webhooks and idempotency, security, the six milestone payment states |
+| H | [08-provider-approval-package.md](08-provider-approval-package.md) | Questionnaires and email drafts (unsent); approval tracker (none approved) |
+| I | [09-stage5-implementation-plan.md](09-stage5-implementation-plan.md) | Gates, providers, phases, tests (awaiting approval) |
+
+## Key findings
+
+1. **Stage 3 isn't fully proven yet:** run the restore drill, and check `/api/health/jobs` after 07:30 UTC.
+2. **Kintovo charges no commission today.** There is no revenue flow in the product, and the rate is undecided.
+3. **The current Paga Sandbox design behaves like wallets.** Kintovo would own sub-accounts holding businesses' and talent's money. Don't take it live without counsel's opinion. The recommended starting model is **pay per approved milestone with provider split settlement** (Model A), so Kintovo never holds third-party funds.
+4. **No candidate documents conditional (escrow-like) release.** Paystack lists escrow as ineligible; Flutterwave requires marketplace pre-approval.
+5. **USDT:** under the CBN Non-Security Virtual Asset Regulations (dated 5 November 2026, per law-firm summaries), foreign-currency stablecoins may reach Nigerian users only through Nigerian-licensed Class 2 issuers, with token approval for payment use. Busha's status under this regime is unknown. **USDT is excluded from Stage 5 until counsel and a licensed provider confirm.**
+6. **EUR and GBP:** no candidate confirmed payouts. Treat them as contract currencies only until a provider confirms in writing.
+
+## Stage 4 completion status
+
+**Not complete.** It can't be complete until these happen, each of which needs the founder:
+- Stage 3 is verified;
+- provider replies are received in writing;
+- counsel has answered;
+- the Stage 5 plan is approved.
+
+Everything that can be prepared without them is done.

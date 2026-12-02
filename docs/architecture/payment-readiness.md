@@ -2,6 +2,8 @@
 
 No payment integration is implemented or changed by this document. Live payments remain disabled.
 
+> Superseded in detail by the Stage 4 package in `docs/finance/` (2 December 2026): fund-flow models, asset registry, ledger, provider comparison and regulatory assessment.
+
 ## 1. What exists
 
 - `payment-providers.ts`: a provider interface with operations (`collect`, `transactionStatus`, `payout`, `payoutStatus`, `refund`), a status (`SIMULATED`, `SANDBOX`, `EVALUATION_ONLY` or `DISABLED`) and `ProviderNotApprovedError`. It states explicitly that Kintovo does not hold funds and that no adapter is escrow.

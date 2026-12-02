@@ -17,6 +17,7 @@ Prepared 1 December 2026 from the repository, Kintovo's public production endpoi
 | n8n bridge (no AI) | Built, off | Host n8n and add the settings (`docs/n8n-setup.md`) |
 | AI gateway | Deferred by the owner | None |
 | **Stage 3 hardening** (2 Dec 2026) | Done, see `docs/stage3-infrastructure-report-2026-12-02.md` | Run the restore drill; add the `/api/health/jobs` monitor |
+| **Stage 4 financial architecture** (2 Dec 2026) | Design and approval package ready; nothing approved yet (`docs/finance/README.md`) | Decide the fund-flow model; send provider questions; brief counsel |
 
 ## Key findings
 
