@@ -17,10 +17,11 @@ Prepared 2 December 2026. Architecture, provider research, compliance due dilige
 | Register | [11-decision-register.md](11-decision-register.md) | Open commercial and operational decisions, with whether each blocks Stage 5 |
 | Status | [STAGE_4_COMPLETION_STATUS.md](STAGE_4_COMPLETION_STATUS.md) | Completion assessment: **not complete**, and what is needed |
 | Exit audit | [12-stage4-exit-audit-2026-12-02.md](12-stage4-exit-audit-2026-12-02.md) | Final audit (13:38 UTC): **NO-GO**; code discrepancies, provider evidence levels, register items 14–18, Stage 5 dependency map |
+| Decision brief | [13-founder-decision-brief-2026-12-03.md](13-founder-decision-brief-2026-12-03.md) | Founder decision brief (3 Dec): decisions 1a, 1b, 3, 10, 14, 16 and the fee rate C, each with options, a recommendation and an approval block; code discrepancies; provider and counsel questions. **Nothing decided.** |
 
 ## Key findings
 
-1. **Stage 3 isn't fully proven yet:** run the restore drill, and check `/api/health/jobs` after 07:30 UTC.
+1. **Stage 3 isn't fully proven yet:** run the restore drill, and check `/api/health/jobs` after 07:30 UTC. *Update, 3 December 2026: both are now proven. The restore drills passed on 2 December (`docs/restore-tests.md`), and `/api/health/jobs` returns ok.*
 2. **Kintovo charges no commission today.** Since 2 December the founder has decided (DR-001) that the business pays a % platform fee per milestone, on top. **The rate is undecided.**
 3. **The current Paga Sandbox design behaves like wallets.** Kintovo would own sub-accounts holding businesses' and talent's money. Don't take it live without counsel's opinion. The recommended starting model is **pay per approved milestone with provider split settlement** (Model A), so Kintovo never holds third-party funds.
 4. **No candidate documents conditional (escrow-like) release.** Paystack lists escrow as ineligible; Flutterwave requires marketplace pre-approval.

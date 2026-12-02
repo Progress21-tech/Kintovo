@@ -6,7 +6,7 @@ Stage 5 must not start live work until the gates in §1 are met. The engineering
 
 | # | Gate | Owner | Status |
 |---|---|---|---|
-| G1 | Stage 3 verified: production restore drill passed; `/api/health/jobs` 200 and monitored | Founder | **Open** (01) |
+| G1 | Stage 3 verified: production restore drill passed; `/api/health/jobs` 200 and monitored | Founder | **Passed, except monitoring** (updated 3 Dec 2026): restore drills passed 2 Dec (runs 46983762451, 46985887161; `docs/restore-tests.md`); `/api/health/jobs` 200 ok. Founder to confirm the UptimeRobot monitor on `/api/health/jobs`. |
 | G2 | Job frequency suitable for payments (Vercel Pro `*/5`, or an external scheduler) | Founder (spend) | Open |
 | G3 | Fund-flow model chosen (02 §5) and core policies decided (02 §6: commission, fee bearer, refunds, chargebacks, FX risk) | Founder | **Partly closed** (2 Dec): Model A, business-paid % fee per milestone (DR-001). Open: rate, fee bearer, failed payment, disputes, refunds and chargebacks, FX, VAT (11) |
 | G4 | Counsel's written opinion on the chosen model, provider structure, tax and AML duties (06 §3) | Founder and counsel | Open |

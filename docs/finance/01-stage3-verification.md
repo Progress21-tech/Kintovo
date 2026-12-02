@@ -35,6 +35,12 @@ Checked independently on 2 December 2026 at 02:48 UTC, against the Stage 3 brief
 - **Restore drill:** no "Restore drill" run in the GitHub Actions history. **Not done.**
 - **Custom domain (new):** DNS now points only to Vercel, and Auth.js on `kintovo.xyz` reports `https://kintovo.xyz/api/auth/callback/google`. But every page on `kintovo.xyz` was in a **redirect loop**: Vercel Domains sent `kintovo.xyz` → `www`, and the app's canonical redirect sent `www` → `kintovo.xyz`. API routes were unaffected. The founder is correcting the Vercel Domains setting.
 
+## Update, 3 December 2026
+
+- **Backup recovery: verified.** Two restore drills passed against production on 2 December 2026 with the read-only role `drill_readonly`: the Neon branch drill (run 46983762451) and the backup drill (run 46985887161, a full `pg_dump` restored outside Neon). Both are recorded in `docs/restore-tests.md`. Recovery to an earlier moment (a past-data branch) is not yet proven.
+- **Scheduled jobs: verified.** `GET https://kintovo.xyz/api/health/jobs` → 200 `{"status":"ok","jobs":{"notifications":"ok","outbox":"ok"}}` (checked 3 December 2026). Whether UptimeRobot monitors this URL is still for the founder to confirm.
+- Blockers 1 and 2 below are therefore closed, except the UptimeRobot monitor in item 2. Blocker 3 (job frequency) is still open.
+
 ## Blockers before Stage 5 (live payments)
 
 1. **Run the restore drill against production** and record a pass in `docs/restore-tests.md`. Payment records must be recoverable before they exist.
