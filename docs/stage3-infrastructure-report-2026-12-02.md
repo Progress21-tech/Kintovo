@@ -67,7 +67,7 @@ Note on the brief: it refers to a "Vercel storage implementation". Kintovo has n
 | Email after the `nodemailer` upgrade: both email types sent to a local test SMTP server | Delivered; recipient and UTF-8 subject correct |
 | Restore check script against the local database (62 tables) | PASS |
 | Live, read-only probes of production | Health 200; job routes 401 without the secret; files 401; admin pages redirect to sign-in; unsigned webhooks refused; all security headers present |
-| CI on GitHub after push (includes the restore rehearsal with real `pg_dump` and `pg_restore`) | CI_PLACEHOLDER |
+| CI on GitHub after push (includes the restore rehearsal with real `pg_dump` and `pg_restore`) | Pass (run 46796986959): dependency audit, migration check, type check, lint, tests, and the backup and restore rehearsal. After deploy: `/api/health/jobs` is live and returns 503 `"never"` as expected; `/api/health` is ok |
 
 **Not tested here:** the production restore drill (needs the owner to start it), Neon Object Storage and n8n against the real services (not set up yet), and the jobs heartbeat in production (it needs one daily cycle after this deploy).
 
