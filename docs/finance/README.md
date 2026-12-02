@@ -16,6 +16,7 @@ Prepared 2 December 2026. Architecture, provider research, compliance due dilige
 | DR-001 | [10-founder-decisions-2026-12-02.md](10-founder-decisions-2026-12-02.md) | Founder decisions (2 Dec): pay per approved milestone; business pays a % platform fee per milestone (rate undecided); implications, fee specification, payment statuses |
 | Register | [11-decision-register.md](11-decision-register.md) | Open commercial and operational decisions, with whether each blocks Stage 5 |
 | Status | [STAGE_4_COMPLETION_STATUS.md](STAGE_4_COMPLETION_STATUS.md) | Completion assessment: **not complete**, and what is needed |
+| Exit audit | [12-stage4-exit-audit-2026-12-02.md](12-stage4-exit-audit-2026-12-02.md) | Final audit (13:38 UTC): **NO-GO**; code discrepancies, provider evidence levels, register items 14–18, Stage 5 dependency map |
 
 ## Key findings
 

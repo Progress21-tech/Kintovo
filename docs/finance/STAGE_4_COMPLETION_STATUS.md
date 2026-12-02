@@ -1,5 +1,7 @@
 # Stage 4 completion status (2 December 2026)
 
+> **Superseded by the exit audit** `12-stage4-exit-audit-2026-12-02.md` (2 Dec 2026, 13:38 UTC): verdict **NO-GO**. It adds register items 14–18, four confirmed code contradictions, and the restore drill status (not executed).
+
 ## Recommendation: Stage 4 is **not complete**
 
 The design work is done. Completion needs things that only the founder, providers or counsel can provide:
