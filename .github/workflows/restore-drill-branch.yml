@@ -1,0 +1,73 @@
+name: Restore drill (Neon point-in-time branch)
+
+# Verifies a Neon branch that the founder created from production history in the Neon Console
+# ("Branches → New branch → Past data"). See docs/restore-drill-plan-2026-12-02.md.
+#
+# This workflow never creates, restores, resets or deletes Neon branches, and never writes to
+# any database: both connections run in read-only sessions (scripts/restore-drill-branch.mjs).
+#
+# Setup for one drill:
+#   1. Add the repository secret RESTORE_DRILL_URL = the recovered branch's DIRECT connection
+#      string (not the pooled one). Never paste it into an issue, a commit or a workflow log.
+#   2. Run this workflow with the recovery timestamp used in the Console, in UTC (RFC 3339).
+#   3. Delete the RESTORE_DRILL_URL secret afterwards, and the branch once the founder approves.
+#
+# The repository is public: output is limited to check names, pass/fail and timings.
+on:
+  workflow_dispatch:
+    inputs:
+      recovery_timestamp:
+        description: "Recovery point used for the branch, UTC, e.g. 2026-12-02T12:00:00Z"
+        required: true
+
+concurrency:
+  group: restore-drill
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RECOVERED_URL: ${{ secrets.RESTORE_DRILL_URL }}
+      PRODUCTION_URL: ${{ secrets.NEON_DIRECT_URL }}
+      RECOVERY_TIMESTAMP: ${{ inputs.recovery_timestamp }}
+      CHECKPOINT_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Check inputs (no values printed)
+        run: |
+          [ -n "$RECOVERED_URL" ] || { echo "Repository secret RESTORE_DRILL_URL is missing."; exit 1; }
+          [ -n "$PRODUCTION_URL" ] || { echo "Repository secret NEON_DIRECT_URL is missing."; exit 1; }
+          echo "::add-mask::$RECOVERED_URL"
+          node -e '
+            const a = new URL(process.env.RECOVERED_URL), b = new URL(process.env.PRODUCTION_URL);
+            if (a.hostname.replace("-pooler.", ".") === b.hostname.replace("-pooler.", ".")) { console.log("RESTORE_DRILL_URL points at the production endpoint. Use the connection string of the recovered branch instead."); process.exit(1); }
+            if (Number.isNaN(Date.parse(process.env.RECOVERY_TIMESTAMP)) || !/Z$|[+-]\d\d:\d\d$/.test(process.env.RECOVERY_TIMESTAMP)) { console.log("recovery_timestamp must be RFC 3339 with a time zone, e.g. 2026-12-02T12:00:00Z"); process.exit(1); }
+            console.log("Inputs look correct: recovered branch and production are different endpoints.");
+          '
+
+      - name: Verify the recovered branch (read-only)
+        run: |
+          start=$(date +%s)
+          node scripts/restore-drill-branch.mjs "$RECOVERED_URL" "$PRODUCTION_URL" "$RECOVERY_TIMESTAMP"
+          echo "- Verification run: $(date -u +%Y-%m-%dT%H:%MZ), $(( $(date +%s) - start ))s" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prisma migration status on the recovered branch (read-only)
+        # Exits non-zero when migrations are pending, which is expected only if a migration was
+        # applied to production after the recovery point (the verify step reports which).
+        run: |
+          DATABASE_URL="$RECOVERED_URL" DIRECT_URL="$RECOVERED_URL" npx prisma migrate status \
+            || echo "::warning::Prisma reports pending migrations or could not read the branch; see the verify step."
