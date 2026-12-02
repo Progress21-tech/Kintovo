@@ -58,7 +58,7 @@ Ordered by risk and dependency. Each step is reversible, and anything that touch
 - Add a Claude adapter. Add per-capability model configuration.
 - Evaluation sets for brief analysis.
 
-## Step 6: n8n (after step 3)
+## Step 6: n8n (outbound event bridge built 2 December 2026, switched off until configured; see docs/n8n-setup.md. Hosting n8n is the owner's step.)
 
 1. **Approval.** Self-hosted n8n VM with its own Postgres, backups and 2FA.
 2. Signed event delivery from the outbox, and scoped `/api/automation/*` endpoints.

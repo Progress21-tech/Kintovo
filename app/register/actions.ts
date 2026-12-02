@@ -12,6 +12,7 @@ import { consumeRateLimit, rateLimitKey } from "@/server/rate-limit";
 import { privacyVersion, termsVersion } from "@/server/policies";
 import { enqueue, kickOutbox } from "@/server/outbox";
 import { OUTBOX_TYPES, outboxKeys } from "@/server/outbox-handlers";
+import { emitAutomationEvent } from "@/server/automation";
 
 const requireEmailVerification = process.env.REQUIRE_EMAIL_VERIFICATION === "true";
 
@@ -106,6 +107,7 @@ export async function registerAccount(_state: { error?: string; success?: string
       // if Paga is slow or unavailable, so sign-up never waits on the payment provider.
       const provision = createdOrganisationId ? { kind: "organisation" as const, id: createdOrganisationId } : { kind: "user" as const, id: user.id };
       await enqueue(tx, { type: OUTBOX_TYPES.pagaProvision, idempotencyKey: outboxKeys.provision(provision.kind, provision.id), payload: provision });
+      await emitAutomationEvent(tx, { type: "user.registered", aggregateId: user.id, data: { userId: user.id, accountType: parsed.data.context } });
     });
     kickOutbox();
     if (requireEmailVerification) {

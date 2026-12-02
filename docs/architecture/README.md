@@ -2,6 +2,21 @@
 
 Prepared 1 December 2026 from the repository, Kintovo's public production endpoints, the n8n instance connected through MCP, and official provider documentation. Facts that could not be verified without console access are marked as such; nothing is assumed.
 
+## Implementation status (2 December 2026)
+
+| Area | Status | Owner action needed |
+|---|---|---|
+| Production schema, automatic migrations | Done | None |
+| Monitoring: Sentry, System health, Admin alerts, CI | Done | None (Sentry and UptimeRobot are set up) |
+| Retry queue (outbox) for Paga side effects | Done | Optional: Vercel Pro, so the job runs every 5 min (`*/5 * * * *`) |
+| Object storage (Neon) with direct uploads | Built, off | Create the bucket and settings (`docs/object-storage-setup.md`) |
+| Payment ledger | Shadow mode | None. Review the "Payment ledger" check on System health |
+| Project page limits, housekeeping, query panel | Done | Turn on `pg_stat_statements` (`docs/operations-runbook.md`) |
+| Preview environments | Built, off | Enable Neon preview branching (`docs/environments-setup.md`) |
+| Backups and restore | Runbook ready | Run the first restore test (`docs/operations-runbook.md`) |
+| n8n bridge (no AI) | Built, off | Host n8n and add the settings (`docs/n8n-setup.md`) |
+| AI gateway | Deferred by the owner | None |
+
 ## Key findings
 
 1. **Production database was behind its migrations. Resolved 1 December 2026.** The migration workflow had been failing because the `NEON_DIRECT_URL` GitHub secret held an outdated password. After the secret was updated, the workflow succeeded and `/api/health` returns `{"status":"ok","database":"ok","schema":"current"}`.

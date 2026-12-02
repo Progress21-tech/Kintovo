@@ -10,6 +10,7 @@ import { canApproveSpend, canManageProjects } from "@/server/permissions";
 import { getProjectAccess } from "@/server/project-access";
 import { canProposeSettlement, canRequestRevision, canTransitionMilestone, canTransitionTask, validateSettlementAmount, type MilestoneState, type TaskState } from "@/server/workflow";
 import { processCompensationNow, queueCompensation } from "@/server/outbox-handlers";
+import { emitAutomationEvent } from "@/server/automation";
 import { notify, scheduleNotificationEmails, type NotifyInput } from "@/server/notifications";
 import { isUploadError, precheckFormUpload, storeFormUpload } from "@/server/storage";
 import type { FileAssetPurpose } from "@/generated/prisma/client";
@@ -196,6 +197,7 @@ export async function reviewMilestone(formData: FormData) {
     }
     if (nextStatus === "DISPUTED") await tx.dispute.create({ data: { projectId: milestone.project.id, milestoneId: milestone.id, openedById: user.id, issueType: "DELIVERY_REVIEW", description: input.data.note, amountAffected: milestone.amount, agreementId: agreement?.id ?? null, agreementVersion: agreement?.version ?? null } });
     await tx.auditLog.create({ data: { actorId: user.id, action: `MILESTONE_${nextStatus}`, entityType: "Milestone", entityId: milestone.id } });
+    if (nextStatus === "APPROVED") await emitAutomationEvent(tx, { type: "milestone.approved", aggregateId: milestone.id, data: { projectId: milestone.project.id, milestoneId: milestone.id, amount: milestone.amount, currency: milestone.currency } });
     if (milestone.assignedProfile) await notify(tx, { userId: milestone.assignedProfile.userId, category: nextStatus === "DISPUTED" ? "DISPUTE" : "MILESTONE", title: `Milestone ${nextStatus.replaceAll("_", " ").toLowerCase()}: ${milestone.title}`, body: note, href: `/workspace/projects/${milestone.project.id}#milestone-${milestone.id}` });
   });
   if (nextStatus === "APPROVED" && pagaObligationId) await processCompensationNow(pagaObligationId);
@@ -299,6 +301,7 @@ export async function openProjectDispute(_state: FormState, formData: FormData):
       }
     }
     await tx.auditLog.create({ data: { actorId: user.id, action: "PROJECT_DISPUTE_OPENED", entityType: "Dispute", entityId: created.id } });
+    await emitAutomationEvent(tx, { type: "dispute.opened", aggregateId: created.id, data: { projectId: input.data.projectId, disputeId: created.id, issueType: input.data.issueType } });
     await notify(tx, [
       ...audience.map((userId) => ({ userId, category: "DISPUTE" as const, title: "A dispute was opened on your project", body: `${input.data.issueType}: ${input.data.description.slice(0, 240)}`, href: `/workspace/projects/${input.data.projectId}#disputes` })),
       ...staff.filter((item) => item.id !== user.id).map((item): NotifyInput => ({ userId: item.id, category: "DISPUTE", title: "New dispute awaiting review", body: input.data.issueType, href: "/workspace/operations/disputes" })),
@@ -424,6 +427,7 @@ export async function completeProject(formData: FormData) {
   const audience = await projectAudience(projectId.data, user.id);
   await db.$transaction(async (tx) => {
     await tx.project.update({ where: { id: projectId.data }, data: { status: "COMPLETED" } });
+    await emitAutomationEvent(tx, { type: "project.completed", aggregateId: projectId.data, data: { projectId: projectId.data } });
     await tx.engagement.updateMany({ where: { projectId: projectId.data, status: "ACTIVE" }, data: { status: "COMPLETED" } });
     await tx.agreement.updateMany({ where: { engagement: { projectId: projectId.data }, status: "ACTIVE" }, data: { status: "COMPLETED" } });
     await tx.auditLog.create({ data: { actorId: user.id, action: "PROJECT_COMPLETED", entityType: "Project", entityId: projectId.data } });

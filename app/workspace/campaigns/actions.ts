@@ -27,6 +27,7 @@ const campaignDetails = z.object({
   refundTreatment: z.enum(refundTreatments),
 });
 import { processCompensationNow, queueCompensation } from "@/server/outbox-handlers";
+import { emitAutomationEvent } from "@/server/automation";
 
 const currencies = ["NGN", "USD", "GBP", "EUR"] as const;
 function integer(value: FormDataEntryValue | null, fallback = 0) { const raw = String(value ?? "").trim(); if (!raw) return fallback; const result = Number(raw); return Number.isSafeInteger(result) && result >= 0 && result <= 2_147_483_647 ? result : NaN; }
@@ -189,6 +190,7 @@ export async function recordPublishedContent(formData: FormData) {
       }
     }
     await tx.auditLog.create({ data: { actorId: user.id, action: "CAMPAIGN_CONTENT_PUBLISHED", entityType: "CampaignContent", entityId: content.id } });
+    await emitAutomationEvent(tx, { type: "campaign.content.published", aggregateId: content.id, data: { campaignId: content.campaignCreator.campaign.id, contentId: content.id } });
   });
   if (pagaObligationId) await processCompensationNow(pagaObligationId);
   revalidatePath("/workspace/earnings");

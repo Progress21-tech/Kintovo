@@ -41,6 +41,11 @@ n8n Cloud trials must not become a production dependency. Self-host the **Commun
 
 **Licence.** n8n's Sustainable Use License page could not be retrieved during this audit. Using n8n for Kintovo's own internal automation is the typical permitted case. Embedding n8n so that Kintovo's customers build or run their own workflows is the typical restricted case. The owner should confirm this against the current licence text before relying on n8n.
 
+## Implementation status (2 December 2026)
+
+- **n8n bridge: built, switched off until configured** (`docs/n8n-setup.md`). Five events (`user.registered`, `milestone.approved`, `dispute.opened`, `project.completed`, `campaign.content.published`) are queued in the same transaction as the change and delivered through the outbox with HMAC-SHA256 signatures. Payloads contain IDs and statuses only. Outbound only: no inbound endpoint until a workflow needs one.
+- **AI gateway: deferred by the owner** (1 December 2026). The design below stands for later.
+
 ## 3. AI gateway
 
 One module, `src/server/ai/`, that every product feature calls by **capability**, never by provider:
