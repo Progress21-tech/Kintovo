@@ -16,7 +16,7 @@ Ordered by risk and dependency. Each step is reversible, and anything that touch
 3. Record from Vercel: plan, function region (`iad1` observed), and whether Skew Protection is on. Check that Preview and Production variables do not share a database or keys. Confirm `CRON_SECRET` is set.
 4. **Approval.** Move to Vercel Pro if needed for Skew Protection and frequent crons.
 
-## Step 1: Visibility (week 1–2)
+## Step 1: Visibility (done: Sentry, System health and alerts, the query panel; owner to do: run the first restore test and turn on query statistics, docs/operations-runbook.md)
 
 - **Built 1 Dec 2026:**
   - Sentry integration (switched off until `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN` are set);
@@ -28,7 +28,7 @@ Ordered by risk and dependency. Each step is reversible, and anything that touch
 - Enable `pg_stat_statements`. Review the top queries after one week.
 - Write `docs/restore-tests.md` and perform the first branch restore test.
 
-## Step 2: Safer deploys and environments (migrations apply automatically on push to main since 1 December 2026, as approved by the owner; preview branches still to do)
+## Step 2: Safer deploys and environments (done: migrations apply automatically on push; preview builds migrate their own Neon branch when opted in; owner to do: enable preview branching, docs/environments-setup.md)
 
 - Preview deployments use Neon branches created from a seeded staging branch (Neon's Vercel integration, or a GitHub Action).
 - Separate database roles for the app and for migrations. **Approval**, because it changes production credentials. Test on a branch first.
@@ -70,6 +70,12 @@ Ordered by risk and dependency. Each step is reversible, and anything that touch
 - Post journal entries alongside today's records (shadow mode). Reconcile daily until they match.
 - Migrate obligation amounts to `BigInt` minor units with an `assetId` (expand/contract).
 - **Approval, plus legal and provider sign-off:** Paga Live; any USDT provider.
+
+## Also done (2 December 2026)
+
+- **Project page.** It loads only the latest 200 messages, 50 comments per task, and 20 submissions and 50 history entries per milestone. Previously it loaded all history, and showed the *oldest* 200 messages.
+- **Housekeeping.** The daily job deletes expired rate limits, tokens more than 7 days past expiry, and background tasks finished more than 30 days ago (`src/server/housekeeping.ts`). Retention of business and personal records still waits for the legal review.
+- **Indexes.** Intentionally none added without evidence. Use the query panel on System health first.
 
 ## Can wait
 

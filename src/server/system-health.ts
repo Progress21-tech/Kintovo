@@ -121,7 +121,7 @@ export async function collectSystemHealth(): Promise<HealthCheck[]> {
     check("pagaAccounts", "Payments", "Paga account provisioning",
       accountsFailed ? "warn" : accountsPendingLong ? "warn" : "ok",
       accountsFailed || accountsPendingLong
-        ? [accountsFailed && `${plural(accountsFailed, "account")} failed to provision`, accountsPendingLong && `${accountsPendingLong} still pending after 1 hour`].filter(Boolean).join("; ") + ". Provisioning is not retried automatically yet."
+        ? [accountsFailed && `${plural(accountsFailed, "account")} failed to provision`, accountsPendingLong && `${accountsPendingLong} still pending after 1 hour`].filter(Boolean).join("; ") + ". The background queue retries setup automatically; tasks that give up are listed below."
         : "No failed or pending accounts.",
       "/workspace/admin/webhooks"),
     check("usdCollections", "Payments", "USD collections",

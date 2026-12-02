@@ -5,6 +5,7 @@ import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { collectSystemHealth, worstStatus, type HealthStatus } from "@/server/system-health";
 import { retryOutboxEvent } from "./actions";
+import { topQueries } from "@/server/db-insights";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ export default async function SystemHealthPage() {
     db.outboxEvent.findMany({ where: { OR: [{ status: "DEAD" }, { status: { in: ["PENDING", "PROCESSING"] }, attempts: { gt: 0 } }] }, orderBy: { updatedAt: "desc" }, take: 25, select: { id: true, type: true, idempotencyKey: true, status: true, attempts: true, runAfter: true, lastError: true } }),
   ]);
   const canRetry = user.platformRole === "ADMIN" || user.platformRole === "FINANCE";
+  const queries = user.platformRole === "ADMIN" ? await topQueries() : null;
   const overall = worstStatus(checks);
   const areas = [...new Set(checks.map((item) => item.area))];
   return <main className="app-main">
@@ -51,6 +53,13 @@ export default async function SystemHealthPage() {
         </tr>)}</tbody>
       </table></div> : <p className="field-note">No background task is failing or waiting for a retry.</p>}</div>
     </section>
+    {queries && <section className="panel" style={{ marginBottom: 16 }} id="database">
+      <div className="panel-header"><div><h2>Database: most expensive queries</h2><span className="field-note">Measured by Postgres since statistics were last reset. Use this before adding indexes or a bigger database.</span></div></div>
+      <div className="panel-content">{queries.enabled ? (queries.rows.length ? <div className="table-scroll"><table className="data-table">
+        <thead><tr><th scope="col">Query (values hidden)</th><th scope="col">Calls</th><th scope="col">Total ms</th><th scope="col">Mean ms</th></tr></thead>
+        <tbody>{queries.rows.map((row, index) => <tr key={index}><td><code style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{row.query}</code></td><td>{row.calls.toLocaleString("en-NG")}</td><td>{row.totalMs.toLocaleString("en-NG")}</td><td>{row.meanMs}</td></tr>)}</tbody>
+      </table></div> : <p className="field-note">No statistics recorded yet.</p>) : <p className="field-note">{queries.reason} To turn it on, run <code>CREATE EXTENSION IF NOT EXISTS pg_stat_statements;</code> once in the Neon SQL editor (docs/operations-runbook.md).</p>}</div>
+    </section>}
     <p className="field-note">Last alert email: {lastAlert ? lastAlert.createdAt.toLocaleString("en-NG") : "none sent yet"}. Alerts run with the scheduled job (/api/jobs/notifications). Site availability is watched separately by the external uptime check on /api/health.</p>
   </main>;
 }

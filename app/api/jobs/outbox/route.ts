@@ -2,6 +2,7 @@ import { isAuthorisedJobRequest } from "@/server/job-auth";
 import { processOutbox } from "@/server/outbox";
 import { enqueueRecoverySweep } from "@/server/outbox-handlers";
 import { cleanupUploadSessions } from "@/server/storage";
+import { purgeExpiredRecords } from "@/server/housekeeping";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -22,7 +23,8 @@ async function run(request: Request) {
     if (batch.claimed < 25) break;
   }
   const uploads = await cleanupUploadSessions().catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
-  return Response.json({ sweep, ...totals, uploads });
+  const housekeeping = await purgeExpiredRecords().catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
+  return Response.json({ sweep, ...totals, uploads, housekeeping });
 }
 
 export async function GET(request: Request) { return run(request); }
