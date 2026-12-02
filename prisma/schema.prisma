@@ -1376,3 +1376,65 @@ model UploadSession {
   @@index([ownerId, createdAt])
   @@index([completedAt, expiresAt])
 }
+
+enum LedgerAssetKind {
+  FIAT
+  DIGITAL_ASSET
+}
+
+/// A unit of account (ADR-007). Fiat currencies and digital assets are always separate assets:
+/// USD (fiat, 2 decimals) and USDT (a token on a specific network, 6 decimals) never net.
+model LedgerAsset {
+  code            String          @id
+  kind            LedgerAssetKind
+  decimals        Int
+  network         String?
+  contractAddress String?
+  createdAt       DateTime        @default(now())
+  accounts        LedgerAccount[]
+  postings        LedgerPosting[]
+}
+
+/// Whose balance, for what purpose, in which asset. Owner is ORGANISATION, USER or PLATFORM.
+model LedgerAccount {
+  id        String          @id @default(cuid())
+  ownerType String
+  ownerId   String
+  purpose   String
+  assetCode String
+  createdAt DateTime        @default(now())
+  asset     LedgerAsset     @relation(fields: [assetCode], references: [code])
+  postings  LedgerPosting[]
+  @@unique([ownerType, ownerId, purpose, assetCode])
+}
+
+/// One business event, posted once per idempotencyKey. Its postings sum to zero per asset.
+/// Shadow mode (Dec 2026): projected from existing records by src/server/ledger-projector.ts and
+/// reconciled daily; existing payment records remain authoritative.
+model JournalEntry {
+  id             String          @id @default(cuid())
+  type           String
+  idempotencyKey String          @unique
+  sourceType     String
+  sourceId       String
+  occurredAt     DateTime
+  metadata       Json?
+  createdAt      DateTime        @default(now())
+  postings       LedgerPosting[]
+  @@index([sourceType, sourceId])
+}
+
+/// A signed amount in minor units: positive = debit, negative = credit.
+model LedgerPosting {
+  id             String        @id @default(cuid())
+  journalEntryId String
+  accountId      String
+  assetCode      String
+  amountMinor    BigInt
+  createdAt      DateTime      @default(now())
+  journalEntry   JournalEntry  @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  account        LedgerAccount @relation(fields: [accountId], references: [id])
+  asset          LedgerAsset   @relation(fields: [assetCode], references: [code])
+  @@index([accountId])
+  @@index([journalEntryId])
+}
