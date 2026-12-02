@@ -9,7 +9,7 @@ What the product does today with money, taken from the code (2 December 2026), a
 | Business (organisation) | Agrees project and campaign terms; owes compensation once work is approved. Members need `canApproveSpend` to approve spend. |
 | Professional (specialist) | Delivers project milestones; is owed compensation |
 | Creator | Delivers campaign content; is owed a fixed fee and performance bonuses |
-| Kintovo | Runs the platform. **No commission is charged today**: `PLATFORM_FEE_BPS` exists only as a fee calculator (`payment-fees.ts`) that nothing calls. |
+| Kintovo | Runs the platform. **Decided (DR-001, 2 Dec 2026):** the business pays Kintovo a platform fee, a percentage of each milestone, on top of the professional's compensation; **the rate is not decided**. **No commission is charged today**: `PLATFORM_FEE_BPS` exists only as a fee calculator (`payment-fees.ts`) that nothing calls. |
 | Finance and Admin staff | Review withdrawals, reconcile Paga transfers, record adjustments (`/workspace/operations/finance`) |
 | Payment providers | Paga (Sandbox only). The others are candidates. |
 
@@ -69,7 +69,7 @@ Each row is one transaction type. "Records" are what must exist (see the ledger 
 
 | Type | Status | Notes |
 |---|---|---|
-| Commission on each payment | **Not implemented**; rate not decided | Recognised as revenue only when the collection is confirmed |
+| Commission on each payment | **Not implemented.** Decided (DR-001): a % of each milestone, paid by the business on top; rate open (11, item 1) | Recognised as revenue only when the collection is confirmed |
 | Service fees (business side) | Not implemented | Decision needed |
 | Provider fees | Borne by someone: decision | Recorded separately, never netted silently |
 | Refund of fees | Policy needed | Whether Kintovo refunds its commission on a refund |
@@ -93,7 +93,7 @@ Each row is one transaction type. "Records" are what must exist (see the ledger 
 
 | | Model A: pay on approval, direct split settlement (recommended starting point) | Model B: prefunding with a licensed holder | Model C: today's Paga sub-accounts |
 |---|---|---|---|
-| How it works | When a milestone is approved, the business pays that milestone. The provider splits it at settlement: the talent's share to the talent's verified bank (sub-account), and Kintovo's commission to Kintovo. | The business pays upfront into an account held by a licensed escrow or trust provider; released on approval | The business tops up a Kintovo-owned sub-account; Kintovo moves money to talent sub-accounts; talent withdraw |
+| How it works | When a milestone is approved, the business pays that milestone plus Kintovo's platform fee (DR-001). The provider splits it at settlement: the talent's share to the talent's verified bank (sub-account), and Kintovo's commission to Kintovo. | The business pays upfront into an account held by a licensed escrow or trust provider; released on approval | The business tops up a Kintovo-owned sub-account; Kintovo moves money to talent sub-accounts; talent withdraw |
 | Kintovo holds third-party money? | No: provider settles each party directly (subject to provider confirmation) | No, if the holder is licensed and the contract says so | **Yes, functionally** |
 | Talent payment risk | Talent delivers before payment is secured (business may not pay) | Low | Low |
 | Provider support | Split payments are documented by Paystack and Flutterwave. Not conditional release; Model A doesn't need it. | Needs a licensed escrow or trustee partner; **none identified** among the candidates (Paystack lists escrow as an unsupported business) | Documented by Paga; legality and permission unconfirmed |
@@ -107,8 +107,8 @@ Model A's main weakness is non-payment after approval. Mitigations without holdi
 
 ## 6. Founder decisions needed (not present in the product)
 
-1. **Fund-flow model:** A, B or another (§5). Blocks provider selection.
-2. **Commission:** rate, who pays it (business on top, or deducted from talent), and whether it is refunded on a refund.
+1. **Fund-flow model:** ~~A, B or another (§5)~~ **Decided: Model A (DR-001, 2 Dec 2026)**, provisional, pending provider and legal confirmation.
+2. **Commission:** **payer and basis decided** (the business, on top; % per milestone; DR-001). **Still open:** the rate, and refund treatment (11, items 1 and 7).
 3. **Who bears provider fees:** collection, payout and FX.
 4. **When a milestone becomes payable:** on approval (Model A), on agreement acceptance (prefunding), or a deposit model.
 5. **Refund policy** before and after talent is paid, including clawback consent in the talent terms.

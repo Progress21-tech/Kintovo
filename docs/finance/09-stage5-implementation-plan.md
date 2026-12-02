@@ -8,7 +8,7 @@ Stage 5 must not start live work until the gates in §1 are met. The engineering
 |---|---|---|---|
 | G1 | Stage 3 verified: production restore drill passed; `/api/health/jobs` 200 and monitored | Founder | **Open** (01) |
 | G2 | Job frequency suitable for payments (Vercel Pro `*/5`, or an external scheduler) | Founder (spend) | Open |
-| G3 | Fund-flow model chosen (02 §5) and core policies decided (02 §6: commission, fee bearer, refunds, chargebacks, FX risk) | Founder | Open |
+| G3 | Fund-flow model chosen (02 §5) and core policies decided (02 §6: commission, fee bearer, refunds, chargebacks, FX risk) | Founder | **Partly closed** (2 Dec): Model A, business-paid % fee per milestone (DR-001). Open: rate, fee bearer, failed payment, disputes, refunds and chargebacks, FX, VAT (11) |
 | G4 | Counsel's written opinion on the chosen model, provider structure, tax and AML duties (06 §3) | Founder and counsel | Open |
 | G5 | Written provider confirmation for each flow used (08) | Founder sends; providers reply | Open, nothing sent |
 | G6 | Provider Live approval (KYB complete, agreement signed) | Founder | Open |

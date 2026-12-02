@@ -36,7 +36,7 @@ flowchart LR
 | `registry` | Assets and provider capabilities (03 §2); the only place that answers "may provider P do direction D in asset X for Kintovo?" |
 | `obligations` | Extends `CompensationObligation`: contract amount and asset, due rule, payee, payer |
 | `intents` (collection and payout service) | Creates at most one open intent per obligation and direction; chooses the provider from the registry; enqueues provider calls in the outbox |
-| `fees-fx` | Commission, provider-fee estimates, quotes; integer rounding rules (03 §4) |
+| `fees-fx` | Platform fee (business-paid %, snapshotted per agreement version; DR-001 §3), provider-fee estimates, quotes; integer rounding rules (03 §4) |
 | `adapters/<provider>` | Translate to and from provider APIs; never contain business rules |
 | `webhooks/<provider>` | Verify the signature or hash, check timestamp freshness, store `ProviderEvent`, enqueue verification. **No state change from the webhook body alone.** |
 | `verification` | Calls the provider's status API by our reference; maps the result to the internal state; applies the state transition and the journal in one DB transaction |
@@ -78,6 +78,8 @@ type NormalisedStatus = "PENDING" | "SUCCEEDED" | "FAILED" | "REVERSED" | "REFUN
 - Provider-specific status codes are mapped in one table per adapter, with "unknown code → `UNKNOWN`", never success.
 
 ## 4. Transaction lifecycle (collection)
+
+> The obligation's **payment status** is defined in DR-001 §4. It is independent of milestone status, and includes `ON_HOLD_DISPUTE` and split settlement states. The diagram below is the payment-intent level.
 
 ```mermaid
 stateDiagram-v2
@@ -146,7 +148,7 @@ The payout lifecycle mirrors it: `PAYABLE → APPROVED (maker-checker above thre
 | 2 | Payment obligation becomes due | `PaymentObligation.status = DUE` | Asking the business to pay |
 | 3 | Provider confirms receipt | `PaymentIntent = CONFIRMED` (verified) | Recognising the payable and commission |
 | 4 | Provider permits conditional release | **No candidate documents this.** Under Model A it isn't needed: settlement follows confirmation. Under Model B it is the licensed holder's release instruction. | Release only if the holder confirms |
-| 5 | Payout initiated | `Payout = INITIATED` (or split settlement scheduled) | — |
+| 5 | Payout initiated | Split flows: no Kintovo-initiated payout; status `SETTLEMENT_PENDING` until the provider reports settlement. Transfer rails only: `PAYOUT_INITIATED`. (DR-001 §4) | — |
 | 6 | Payout completed | `Payout = PAID` (verified) | Talent paid |
 
 Approval (1) never triggers (5) directly. Under Model A, the path is 1 → 2 → business pays → 3 → the provider settles the split → 6.

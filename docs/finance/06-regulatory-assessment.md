@@ -90,6 +90,10 @@ Several primary texts were only available through law-firm summaries; those find
 9. NDPA: lawful bases, DPIA for payment and KYC data, cross-border transfer to providers and to foreign business customers, registration.
 10. Consumer and contract terms: refunds, chargebacks, clawback of talent payouts, dispute resolution clauses.
 11. Review of each provider's agreement before signature (reserve, set-off, liability).
+12. Under the founder's provisional model (DR-001: pay per approved milestone; the business pays a separate % platform fee), is Kintovo the professional's agent, a marketplace facilitator or a principal? How should the fee and the professional's compensation be invoiced, and by whom?
+13. Is VAT due on Kintovo's platform fee, including when the business is outside Nigeria? Must it be shown separately?
+14. Does settling the professional's share by provider split (Kintovo never receives it) still count as collecting on behalf of others?
+15. What terms are needed for: non-payment after approval, disputes raised after approval, refunds after the professional was paid, and chargebacks (11, items 5–7)?
 
 ## 4. Compliance controls to design in now (independent of the answers)
 

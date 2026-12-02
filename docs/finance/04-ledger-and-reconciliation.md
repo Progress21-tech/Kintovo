@@ -32,7 +32,7 @@ The existing projector already maintains payable and wallet accounts in shadow m
 
 | Event | Debit | Credit | Trigger |
 |---|---|---|---|
-| Milestone becomes payable | `BUSINESS_RECEIVABLE` gross | `TALENT_PAYABLE` net + `PLATFORM_REVENUE` (deferred until confirmation: post to `COMMISSION_PENDING`) | Obligation created |
+| Milestone becomes payable (DR-001: the fee is charged on top) | `BUSINESS_RECEIVABLE` = milestone + platform fee | `TALENT_PAYABLE` = **full milestone amount** + `COMMISSION_PENDING` = platform fee | Obligation created |
 | Collection confirmed by provider | `PROVIDER_CLEARING` gross | `BUSINESS_RECEIVABLE` gross | Verified webhook **and** status query |
 | Commission recognised | `COMMISSION_PENDING` | `PLATFORM_REVENUE` | Same confirmation |
 | Provider fee charged | `PROVIDER_FEES` | `PROVIDER_CLEARING` | Provider report or response |
