@@ -1,6 +1,8 @@
 # Stage 4 completion status (2 December 2026)
 
 > **Superseded by the exit audit** `12-stage4-exit-audit-2026-12-02.md` (2 Dec 2026, 13:38 UTC): verdict **NO-GO**. It adds register items 14–18, four confirmed code contradictions, and the restore drill status (not executed).
+>
+> **Update, 2 Dec 2026 (evening):** the restore drill has now passed (runs 46983762451 and 46985887161, `docs/restore-tests.md`) and this branch is merged into `main` (ddfeb0a). The items below about the drill are closed. See the exit audit §15.
 
 ## Recommendation: Stage 4 is **not complete**
 

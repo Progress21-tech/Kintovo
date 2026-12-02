@@ -233,6 +233,8 @@ None of 1–4 has been corrected since they were reported.
 
 **NO-GO.**
 
+> **Status update, 2 December 2026 (evening):** conditions 1 and 2 below are now met. The verdict stays **NO-GO** until conditions 3 to 5 are met. See §15.
+
 | Stage 4 exit criterion (original brief) | Status |
 |---|---|
 | Stage 3 independently verified | **No:** the restore drill was not executed |
@@ -259,3 +261,28 @@ Stage 4 can move to **CONDITIONAL GO** when the following are done. Provider app
   - support articles: [Getting your money](https://support.paystack.com/en/articles/2125314), [Manual payouts](https://support.paystack.com/en/articles/2131074)
 - Flutterwave: [Split payments](https://developer.flutterwave.com/docs/split-payments), [Terms](https://flutterwave.com/ng/terms), [Merchant service agreement](https://flutterwave.com/ng/merchant-service-agreement)
 - Earlier Stage 4 sources are listed in 05 and 06.
+
+## 15. Status update, 2 December 2026 (evening)
+
+This section updates the audit above; the rest of the document is left as written at 13:38 UTC.
+
+**Stage 3 restoration (§10): PASS.** Both drills ran against production with the read-only role `drill_readonly` (`PRODUCTION_READONLY_URL`) and are recorded in `docs/restore-tests.md`:
+
+- Neon branch drill, run 46983762451: a current-data branch of production verified complete and consistent (migrations, schema, foreign keys, recovery point, file hashes, ledger balance, append-only counts). A past-data (earlier moment) drill is still recommended.
+- Backup drill, run 46985887161: a full `pg_dump` restored outside Neon and verified (tables, row counts, migrations, file hashes, ledger balance).
+
+The Stage 3 report (`docs/stage3-infrastructure-report-2026-12-02.md`, status update) now marks its critical items verified.
+
+**Decision branch: merged.** `stage4-founder-decisions-2026-12-02` (4731bea, 7218ff3) was merged into `main` as ddfeb0a.
+
+**Exit criteria now:**
+
+| CONDITIONAL GO condition (§14) | Status |
+|---|---|
+| 1. The drill passes | **Done** |
+| 2. The decision branch is merged | **Done** |
+| 3. Schema-shaping decisions 1a, 1b, 3, 10, 14, 16 | Open (founder) |
+| 4. Questionnaires sent and counsel engaged | Open (founder) |
+| 5. Stage 5 plan approved with the §11 ordering | Open (founder) |
+
+**Verdict: still NO-GO**, now on founder decisions, provider and counsel engagement, and plan approval only. No engineering blocker remains for Stage 4. The four code contradictions in §8 are unchanged and are Stage 5 work.
