@@ -13,11 +13,14 @@ Prepared 2 December 2026. Architecture, provider research, compliance due dilige
 | G | [07-payment-architecture.md](07-payment-architecture.md) | Modules, adapter interface, lifecycles, webhooks and idempotency, security, the six milestone payment states |
 | H | [08-provider-approval-package.md](08-provider-approval-package.md) | Questionnaires and email drafts (unsent); approval tracker (none approved) |
 | I | [09-stage5-implementation-plan.md](09-stage5-implementation-plan.md) | Gates, providers, phases, tests (awaiting approval) |
+| DR-001 | [10-founder-decisions-2026-12-02.md](10-founder-decisions-2026-12-02.md) | Founder decisions (2 Dec): pay per approved milestone; business pays a % platform fee per milestone (rate undecided); implications, fee specification, payment statuses |
+| Register | [11-decision-register.md](11-decision-register.md) | Open commercial and operational decisions, with whether each blocks Stage 5 |
+| Status | [STAGE_4_COMPLETION_STATUS.md](STAGE_4_COMPLETION_STATUS.md) | Completion assessment: **not complete**, and what is needed |
 
 ## Key findings
 
 1. **Stage 3 isn't fully proven yet:** run the restore drill, and check `/api/health/jobs` after 07:30 UTC.
-2. **Kintovo charges no commission today.** There is no revenue flow in the product, and the rate is undecided.
+2. **Kintovo charges no commission today.** Since 2 December the founder has decided (DR-001) that the business pays a % platform fee per milestone, on top. **The rate is undecided.**
 3. **The current Paga Sandbox design behaves like wallets.** Kintovo would own sub-accounts holding businesses' and talent's money. Don't take it live without counsel's opinion. The recommended starting model is **pay per approved milestone with provider split settlement** (Model A), so Kintovo never holds third-party funds.
 4. **No candidate documents conditional (escrow-like) release.** Paystack lists escrow as ineligible; Flutterwave requires marketplace pre-approval.
 5. **USDT:** under the CBN Non-Security Virtual Asset Regulations (dated 5 November 2026, per law-firm summaries), foreign-currency stablecoins may reach Nigerian users only through Nigerian-licensed Class 2 issuers, with token approval for payment use. Busha's status under this regime is unknown. **USDT is excluded from Stage 5 until counsel and a licensed provider confirm.**

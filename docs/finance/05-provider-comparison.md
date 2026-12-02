@@ -109,7 +109,7 @@ Founder decision.
 
 ## 4. Recommendation (provisional, pending written answers and counsel)
 
-1. **NGN collections:** Paystack primary under Model A (split to verified talent sub-accounts; Kintovo's commission as the main-account share). Flutterwave is the fallback.
+1. **NGN collections:** (Model A selected by the founder, DR-001; fee charged on top, so the professional's sub-account must receive exactly the milestone amount: see DR-001 §5 for the questions this raises) Paystack primary under Model A (split to verified talent sub-accounts; Kintovo's commission as the main-account share). Flutterwave is the fallback.
 2. **NGN payouts outside splits** (for example partial settlements, refunds): Paga or Paystack transfers, chosen on written approval and fees.
 3. **USD from foreign businesses:**
    - Paga cross-border (USD in, NGN out) when Paga confirms the marketplace use;

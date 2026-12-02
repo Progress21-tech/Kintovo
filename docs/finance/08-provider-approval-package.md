@@ -17,11 +17,11 @@ Update this table only with a dated written reply (email or signed document), st
 
 > Kintovo ([legal name], RC [number], Nigeria) is an online platform that connects businesses with African professionals and creators. Kintovo structures work into projects, records agreements and milestones between the business and the professional or creator, and coordinates delivery and approval.
 >
-> Businesses pay for agreed work: project milestones, individual professional engagements, and creator campaign fees and performance bonuses. Professionals and creators receive the agreed compensation for approved work. Kintovo intends to earn a commission on each payment [rate to be confirmed].
+> Businesses pay for agreed work: project milestones, individual professional engagements, and creator campaign fees and performance bonuses. Professionals and creators receive the agreed compensation for approved work. Kintovo charges the business a separate platform fee, a percentage of each milestone, on top of the professional's agreed compensation [rate to be confirmed]. The professional's agreed amount is never reduced by Kintovo's fee.
 >
 > Businesses may be in Nigeria or abroad. Professionals and creators are initially in Nigeria. We want to support NGN, and where available USD, EUR and GBP, and later USDT, subject to your products, your approval and applicable regulation.
 >
-> Kintovo does not want to hold customer funds, operate wallets or provide escrow unless that is explicitly permitted and structured with a licensed partner. Our preferred flow is: when a business approves a milestone, the business pays that milestone, and your platform settles the professional's share directly to the professional's verified bank account and our commission to us.
+> Kintovo does not want to hold customer funds, operate wallets or provide escrow unless that is explicitly permitted and structured with a licensed partner. Our preferred flow is: when a business approves a milestone, the business pays the milestone amount plus our platform fee in one payment. Your platform settles exactly the professional's agreed amount directly to the professional's verified bank account, and the platform fee to us.
 
 ## 3. Common questions (ask every provider to answer in writing)
 
@@ -38,6 +38,12 @@ Update this table only with a dated written reply (email or signed document), st
 11. Transaction, daily and monthly limits; settlement timelines; reserves or holds; minimum and maximum amounts.
 12. Full fee schedule: collection, payout, FX or conversion, refund, chargeback, monthly or setup fees, and VAT.
 13. Technical: webhook signature scheme, idempotency guarantees for duplicate references, status-query endpoint, settlement and reconciliation reports (API or export), Sandbox access, IP allow-listing.
+
+14. Can one charge be *milestone + platform fee*, with the professional's sub-account receiving **exactly** the milestone amount (a flat split) and Kintovo the remainder?
+15. On a split, who bears your processing fees and stamp duty? Can Kintovo's main account bear all of them, so the professional's share is never reduced?
+16. What happens if fees exceed Kintovo's share of a split (for example, does the whole amount settle to the main account)? Please describe the exact behaviour.
+17. How are refunds and chargebacks on a split debited, between the sub-account and the main account?
+18. Can settlement of a split be delayed or paused per transaction (for example, if a dispute is raised after payment)? If not, please confirm.
 
 ## 4. Provider-specific questions
 

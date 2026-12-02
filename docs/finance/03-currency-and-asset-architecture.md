@@ -75,7 +75,7 @@ This is what Paga's cross-border product does: the payer sends USD by ACH, wire 
   - FX conversion journal USD → NGN at 1,480;
   - provider fee line USD 25.00 (or its NGN equivalent, as the provider reports it);
   - **FX difference** against the indicative rate: NGN 20,000.00 per USD 1,000 at the 20-naira rate gap, booked to `FX_DIFFERENCE`.
-- Talent payable: whatever the FX policy says, for example "talent bears it: pay NGN settled minus commission", or "talent is owed the NGN equivalent at the quote: Kintovo or the business absorbs the gap".
+- Talent payable: the agreed USD 1,000.00 is the professional's amount, never reduced by Kintovo's fee (DR-001). Kintovo's platform fee is charged to the business on top (for example, at a *hypothetical* 10%, USD 100.00 more). How the FX gap and the conversion fee are handled is register item 9 (11). The recommendation is that the business bears them as separate disclosed lines.
 
 ### Example 2: USD project, collected in USDT, talent paid in NGN
 
@@ -85,7 +85,7 @@ Only possible after USDT approvals (06).
 - The provider confirms after its required confirmations and credits USDT-TRON.
 - Payout:
   - the provider converts USDT → NGN (quote 1,478 NGN per USDT, fee NGN 200);
-  - it pays the talent NGN 1,477,800 minus commission.
+  - the talent receives the NGN equivalent of the agreed amount. Kintovo's fee is charged to the business on top and is not deducted from this amount (DR-001).
 - Journals: USDT receivable → USDT clearing → conversion → NGN payable → payout. Each step carries its own quote and fee.
 
 ### Example 3: NGN contract, talent wants USD

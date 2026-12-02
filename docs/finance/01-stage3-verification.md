@@ -29,6 +29,12 @@ Checked independently on 2 December 2026 at 02:48 UTC, against the Stage 3 brief
 | Off-provider backup copy | Incomplete (founder decision) | Not set up |
 | Upload malware scanning | Incomplete (spend decision) | Not set up |
 
+## Re-check, 2 December 2026 at 03:58 UTC
+
+- **Scheduled jobs:** `GET https://kintovo.vercel.app/api/health/jobs` → 503 `{"notifications":"never","outbox":"never"}`. Still before the first scheduled runs (07:00 and 07:30 UTC), so **still not verified**.
+- **Restore drill:** no "Restore drill" run in the GitHub Actions history. **Not done.**
+- **Custom domain (new):** DNS now points only to Vercel, and Auth.js on `kintovo.xyz` reports `https://kintovo.xyz/api/auth/callback/google`. But every page on `kintovo.xyz` was in a **redirect loop**: Vercel Domains sent `kintovo.xyz` → `www`, and the app's canonical redirect sent `www` → `kintovo.xyz`. API routes were unaffected. The founder is correcting the Vercel Domains setting.
+
 ## Blockers before Stage 5 (live payments)
 
 1. **Run the restore drill against production** and record a pass in `docs/restore-tests.md`. Payment records must be recoverable before they exist.
