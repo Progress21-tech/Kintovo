@@ -5,8 +5,9 @@ name: Restore drill (Neon point-in-time branch)
 #
 # This workflow never creates, restores, resets or deletes Neon branches, never calls the Neon or
 # Vercel APIs (it has no token for either), and never writes to any database: both connections run
-# in read-only sessions (scripts/restore-drill-branch.mjs), and RESTORE_DRILL_URL should use a
-# read-only role.
+# in read-only sessions as SQL-created read-only roles; the script refuses any role that could
+# write, create objects or is a superuser (scripts/restore-drill-branch.mjs). It does NOT use
+# NEON_DIRECT_URL (owner rights, kept for migrations).
 #
 # Setup for one drill (founder, once):
 #   1. GitHub → Settings → Environments → New environment "restore-drill":
@@ -14,10 +15,12 @@ name: Restore drill (Neon point-in-time branch)
 #        - Required reviewers: the founder.
 #      Create it BEFORE the first run: a job that names a missing environment creates it with no
 #      protection rules.
-#   2. Add RESTORE_DRILL_URL as an ENVIRONMENT secret of "restore-drill" (not a repository secret):
-#      the recovered branch's DIRECT connection string for a read-only role.
+#   2. Add two ENVIRONMENT secrets to "restore-drill" (not repository secrets), both for the
+#      SQL-created read-only role drill_readonly (docs/restore-drill-plan-2026-12-02.md §6):
+#        PRODUCTION_READONLY_URL - production branch, direct connection string
+#        RESTORE_DRILL_URL       - the recovered branch, direct connection string
 #   3. Run this workflow from main with the recovery timestamp (UTC, RFC 3339), approve the run.
-#   4. Afterwards delete the RESTORE_DRILL_URL secret.
+#   4. Afterwards delete the RESTORE_DRILL_URL secret (PRODUCTION_READONLY_URL can stay).
 #
 # The repository is public: output is limited to check names, pass/fail and timings.
 on:
@@ -60,12 +63,12 @@ jobs:
       - name: Check inputs (no values printed)
         env:
           RECOVERED_URL: ${{ secrets.RESTORE_DRILL_URL }}
-          PRODUCTION_URL: ${{ secrets.NEON_DIRECT_URL }}
+          PRODUCTION_URL: ${{ secrets.PRODUCTION_READONLY_URL }}
           RECOVERY_TIMESTAMP: ${{ inputs.recovery_timestamp }}
         run: |
           [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Run this workflow from main."; exit 1; }
           [ -n "$RECOVERED_URL" ] || { echo "Environment secret RESTORE_DRILL_URL is missing."; exit 1; }
-          [ -n "$PRODUCTION_URL" ] || { echo "Repository secret NEON_DIRECT_URL is missing."; exit 1; }
+          [ -n "$PRODUCTION_URL" ] || { echo "Environment secret PRODUCTION_READONLY_URL is missing."; exit 1; }
           node -e '
             const a = new URL(process.env.RECOVERED_URL), b = new URL(process.env.PRODUCTION_URL);
             if (a.hostname.replace("-pooler.", ".") === b.hostname.replace("-pooler.", ".")) { console.log("RESTORE_DRILL_URL points at the production endpoint. Use the connection string of the recovered branch instead."); process.exit(1); }
@@ -76,7 +79,7 @@ jobs:
       - name: Verify the recovered branch (read-only)
         env:
           RECOVERED_URL: ${{ secrets.RESTORE_DRILL_URL }}
-          PRODUCTION_URL: ${{ secrets.NEON_DIRECT_URL }}
+          PRODUCTION_URL: ${{ secrets.PRODUCTION_READONLY_URL }}
           RECOVERY_TIMESTAMP: ${{ inputs.recovery_timestamp }}
         run: |
           start=$(date +%s)

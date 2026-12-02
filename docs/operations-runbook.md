@@ -24,7 +24,7 @@ A backup you've never restored isn't a backup. Neon keeps a history of the datab
 
 Neon's history (section 1) is short on the Free plan (6 hours) and lives with the same provider as the database. The restore drill proves that a complete, independent copy can be taken and restored:
 
-1. GitHub → **Actions** → **Restore drill (database backup)** → **Run workflow**.
+1. GitHub → **Actions** → **Restore drill (database backup)** → **Run workflow**. It reads production only through the read-only role in the `restore-drill` environment secret `PRODUCTION_READONLY_URL` (docs/restore-drill-plan-2026-12-02.md §6, step 4), and needs your approval to start.
 2. The workflow reads production and takes a full `pg_dump`. It restores the dump into a throwaway database, then checks:
    - every table is present;
    - row counts match production;

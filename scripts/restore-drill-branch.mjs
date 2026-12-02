@@ -56,10 +56,24 @@ async function main() {
     // 0. Safeguards. Sessions are read-only either way; this reports whether the credentials could
     // write at all (a read-only role is the stronger guarantee), and refuses if the "recovered"
     // connection is in fact the production database.
+    // Server-enforced read-only: the role itself must not be able to change data or schema. The
+    // read-only session above is a second layer, not a substitute. RESTORE_DRILL_ALLOW_WRITABLE_ROLES=1
+    // exists only for local tests against a development database; no workflow sets it.
+    const allowWritable = process.env.RESTORE_DRILL_ALLOW_WRITABLE_ROLES === "1";
     for (const [label, client] of [["recovered branch", recovered], ["production", production]]) {
-      const { can_write: canWrite, read_only: readOnly } = (await client.query(`SELECT has_table_privilege(current_user, 'public."AuditLog"', 'INSERT') AS can_write, current_setting('default_transaction_read_only') AS read_only`)).rows[0];
-      if (readOnly !== "on") failures.push(`${label}: session is not read-only`);
-      notes.push(canWrite ? `${label}: the role could write (session is read-only; a read-only role is recommended)` : `${label}: read-only role`);
+      const r = (await client.query(`
+        SELECT current_setting('default_transaction_read_only') AS read_only,
+               r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolbypassrls AS powerful,
+               EXISTS (SELECT 1 FROM pg_roles s WHERE s.rolname = 'neon_superuser' AND pg_has_role(current_user, s.oid, 'MEMBER')) AS neon_superuser,
+               has_schema_privilege(current_user, 'public', 'CREATE') OR has_database_privilege(current_user, current_database(), 'CREATE') AS can_create,
+               EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+                       AND has_table_privilege(current_user, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')) AS can_write
+        FROM pg_roles r WHERE r.rolname = current_user`)).rows[0];
+      if (r.read_only !== "on") failures.push(`${label}: session is not read-only`);
+      const problems = [r.powerful && "has superuser, create-role, create-database or bypass-RLS rights", r.neon_superuser && "is a member of neon_superuser", r.can_create && "can create objects", r.can_write && "can modify table data"].filter(Boolean);
+      if (!problems.length) notes.push(`${label}: server-enforced read-only role`);
+      else if (allowWritable) notes.push(`${label}: role ${problems.join(", ")} (allowed only for local testing)`);
+      else failures.push(`${label}: the database role ${problems.join(", ")}. Use the SQL-created read-only role (plan §6).`);
     }
     // The workflow refuses the same endpoint; as a second guard, compare the audit logs, which differ
     // as soon as production has written anything after the recovery point.

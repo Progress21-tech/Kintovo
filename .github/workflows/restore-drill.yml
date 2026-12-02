@@ -1,8 +1,9 @@
 name: Restore drill (database backup)
 
 # Proves that production can be recovered from a logical backup, independently of Neon's own
-# history (docs/operations-runbook.md §1b). Run it by hand from the Actions tab, once now and
-# then monthly. It only READS production.
+# history (docs/operations-runbook.md §1b). Run it by hand from the Actions tab from main. It only
+# READS production, through the SQL-created read-only role (PRODUCTION_READONLY_URL), never the
+# owner credential NEON_DIRECT_URL (kept for migrations).
 #
 # 1. Counts every table in production.
 # 2. Takes a full pg_dump of the "public" schema (all Kintovo data, including files stored in
@@ -12,7 +13,9 @@ name: Restore drill (database backup)
 #    SHA-256, ledger journals balanced.
 # 4. Deletes the dump. It is never uploaded or kept: the job's machine is discarded at the end.
 #
-# The repository is public, so the logs show only table names and pass or fail.
+# The credential is an ENVIRONMENT secret of "restore-drill" (main only, required reviewer) and is
+# passed only to the three steps that read production. The repository is public, so the logs show
+# only table names and pass or fail.
 on:
   workflow_dispatch:
 
@@ -27,53 +30,59 @@ jobs:
   drill:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    environment: restore-drill
     env:
-      NEON_URL: ${{ secrets.NEON_DIRECT_URL }}
       RESTORE_URL: postgresql://postgres:drill@localhost:5433/restore
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22.18.0"
           cache: npm
 
+      # No production credential exists in the environment while dependencies install.
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Prepare the production connection (direct host, read only use)
+      - name: Check the run (no values printed)
+        env:
+          NEON_SOURCE_URL: ${{ secrets.PRODUCTION_READONLY_URL }}
         run: |
-          if [ -z "$NEON_URL" ]; then echo "Repository secret NEON_DIRECT_URL is missing."; exit 1; fi
-          source_url="$(node -e '
-            const url = new URL(process.env.NEON_URL);
-            url.hostname = url.hostname.replace("-pooler.", ".");
-            url.searchParams.delete("channel_binding");
-            url.searchParams.delete("pgbouncer");
-            url.searchParams.set("sslmode", "require");
-            url.searchParams.set("connect_timeout", "60");
-            process.stdout.write(url.toString());
-          ')"
-          echo "::add-mask::$source_url"
-          echo "SOURCE_URL=$source_url" >> "$GITHUB_ENV"
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Run this workflow from main."; exit 1; }
+          [ -n "$NEON_SOURCE_URL" ] || { echo "Environment secret PRODUCTION_READONLY_URL is missing."; exit 1; }
 
       - name: Count production tables (before)
-        run: node scripts/restore-drill.mjs snapshot "$SOURCE_URL" "$RUNNER_TEMP/before.json"
+        env:
+          NEON_SOURCE_URL: ${{ secrets.PRODUCTION_READONLY_URL }}
+        run: |
+          src="$(node scripts/neon-direct-url.mjs)"; echo "::add-mask::$src"
+          node scripts/restore-drill.mjs snapshot "$src" "$RUNNER_TEMP/before.json"
 
       - name: Start an empty Postgres ${{ env.PG_MAJOR }} for the restore
         run: |
           docker run -d --name restore-target -e POSTGRES_PASSWORD=drill -e POSTGRES_DB=restore -p 5433:5432 "postgres:${PG_MAJOR}"
           for i in $(seq 1 30); do docker exec restore-target pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done
 
-      - name: Back up production (pg_dump)
+      - name: Back up production (pg_dump, read-only role)
+        env:
+          NEON_SOURCE_URL: ${{ secrets.PRODUCTION_READONLY_URL }}
         run: |
+          src="$(node scripts/neon-direct-url.mjs)"; echo "::add-mask::$src"
           start=$(date +%s)
           docker run --rm --network host -v "$RUNNER_TEMP:/work" "postgres:${PG_MAJOR}" \
-            pg_dump --format=custom --schema=public --no-owner --no-acl --dbname="$SOURCE_URL" --file=/work/backup.dump
+            pg_dump --format=custom --schema=public --no-owner --no-acl --dbname="$src" --file=/work/backup.dump
           echo "DUMP_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
           echo "Backup size: $(du -h "$RUNNER_TEMP/backup.dump" | cut -f1)"
 
       - name: Count production tables (after)
-        run: node scripts/restore-drill.mjs snapshot "$SOURCE_URL" "$RUNNER_TEMP/after.json"
+        env:
+          NEON_SOURCE_URL: ${{ secrets.PRODUCTION_READONLY_URL }}
+        run: |
+          src="$(node scripts/neon-direct-url.mjs)"; echo "::add-mask::$src"
+          node scripts/restore-drill.mjs snapshot "$src" "$RUNNER_TEMP/after.json"
 
       - name: Restore into the empty database
         run: |

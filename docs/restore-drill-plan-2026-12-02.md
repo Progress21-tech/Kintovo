@@ -106,20 +106,30 @@ Times are in UTC. Lagos (WAT) is UTC+1. Neon's Console may show local time, so c
    - "Automatically delete branch after" is checked with **1 day** by default. Keeping it is fine: the drill takes about an hour. Leaving it on counts as approving cleanup after 24 hours. If an investigation needs longer, remove or extend the expiry under the branch's settings; Neon allows this at any time, up to 30 days ahead. At expiry, Neon deletes only this branch and its compute, permanently. It can't expire `production`: Neon doesn't allow expiry on default or parent branches.
    - Create it with a compute.
    - Record the time it took. **Never press "Restore" or "Reset from parent" on `production`.**
-4. **Create a read-only role on the recovered branch only.** In the SQL Editor, with the drill branch selected, run:
+4. **Read-only role.** Ideally done once, **at least 3 hours before step 1**, so the role already exists at `T`.
+
+   In the Neon SQL Editor on **`production`**, as the database owner, run Neon's documented recipe, extended for sequences and future tables:
    ```sql
    CREATE ROLE drill_readonly WITH LOGIN PASSWORD '<new random password>';
    GRANT CONNECT ON DATABASE <database> TO drill_readonly;
    GRANT USAGE ON SCHEMA public TO drill_readonly;
    GRANT SELECT ON ALL TABLES IN SCHEMA public TO drill_readonly;
+   GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO drill_readonly;
+   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO drill_readonly;
    ```
-   - This is Neon's documented recipe, and it changes only the drill branch.
-   - Don't use the Console **Roles** page or the API: Neon gives those roles `neon_superuser`.
-   - The CLI alternative is `neon roles create --name drill_readonly --access read_only`, run against the drill branch.
-   - A role created on `production` *after* `T` would not exist on a past-data branch. That's why the role is created on the drill branch itself.
-5. **Hand the connection over securely:**
+   - The last line covers tables created later by the role that runs it. Run it as the same owner role the migrations use.
+   - This is a small production change: a new login that can only read.
+   - Neon copies roles and passwords to child branches. A branch created from a time **after** the role existed has `drill_readonly` too, so one role serves both connections.
+   - If you skipped the 3-hour wait, run the same SQL on the drill branch after creating it.
+   - Don't use the Console **Roles** page or the API: Neon gives those roles `neon_superuser`, and the verifier refuses them.
+   - The CLI alternative is `neon roles create --name drill_readonly --access read_only`.
+5. **Hand the connections over securely:**
    - **one-time setup:** GitHub → Settings → **Environments** → create `restore-drill`. Set deployment branches to **main only** and required reviewers to **you**. Create it *before* the first run: a job that names a missing environment creates it with no protection.
-   - Add the drill branch's **direct** connection string, for `drill_readonly`, as the **environment** secret `RESTORE_DRILL_URL`. Don't make it a repository secret, and don't paste it into chat, issues or files.
+   - Add two **environment** secrets (not repository secrets) to `restore-drill`, both **direct** connection strings for `drill_readonly`:
+     - `PRODUCTION_READONLY_URL`: the `production` branch. It can stay between drills.
+     - `RESTORE_DRILL_URL`: the drill branch. Delete it after the drill.
+   - Don't paste either into chat, issues or files.
+   - Both restore workflows now refuse any role that could write, create objects, or has superuser or `neon_superuser` rights. Neither uses `NEON_DIRECT_URL`.
 6. **Verify:** GitHub → Actions → **Restore drill (Neon point-in-time branch)** → Run from `main`, with `recovery_timestamp = T`. Approve the environment prompt. It checks, read-only:
    - migrations;
    - schema, indexes and constraints against production;
@@ -235,3 +245,24 @@ On the Neon **Free** plan, with figures from Neon's plans page:
 **NO-GO** for any approach that uses "Restore" or Instant restore on `production`, or that points a deployment with production integrations at the branch.
 
 Until steps 3–8 are completed and recorded, **the restore drill has not passed.**
+
+## 13. Production credential audit (`NEON_DIRECT_URL`)
+
+| Workflow | Trigger | Database work | Privilege needed | Uses after this change |
+|---|---|---|---|---|
+| `migrate-neon.yml` | push to `main` (migration files) and manual | `prisma migrate deploy` (schema changes) | Owner | `NEON_DIRECT_URL` (unchanged) |
+| `initialize-neon.yml` | manual | `prisma migrate deploy` | Owner | `NEON_DIRECT_URL` (unchanged) |
+| `copy-files-to-object-storage.yml` | manual (never run) | Reads files and updates `FileAsset` rows | Read and write data, no schema changes | `NEON_DIRECT_URL` (unchanged) |
+| `restore-drill.yml` | manual | `pg_dump`, counts | **Read-only** | `PRODUCTION_READONLY_URL` (environment `restore-drill`) |
+| `restore-drill-branch.yml` | manual | Read-only comparison | **Read-only** | `PRODUCTION_READONLY_URL` + `RESTORE_DRILL_URL` (environment `restore-drill`) |
+
+`NEON_DIRECT_URL` is **not** moved, renamed or deleted. Its three remaining consumers need it.
+
+**Pre-existing weaknesses** (separate decision):
+- It is a repository secret, so a workflow edited on any branch in this repository could read it.
+- In `migrate-neon.yml` and `copy-files-to-object-storage.yml` it is set at job level, so it is present while `npm ci` runs package install scripts.
+
+**Recommended later:**
+- move it to a protected `production-migrations` environment, deployable from `main` only. Note that `migrate-neon.yml` runs automatically on push, so a required reviewer there would pause every migration until approved;
+- scope it to the steps that need it;
+- give `copy-files-to-object-storage.yml` a data-only (non-owner) role.
