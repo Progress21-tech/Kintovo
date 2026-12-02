@@ -3,14 +3,21 @@ name: Restore drill (Neon point-in-time branch)
 # Verifies a Neon branch that the founder created from production history in the Neon Console
 # ("Branches → New branch → Past data"). See docs/restore-drill-plan-2026-12-02.md.
 #
-# This workflow never creates, restores, resets or deletes Neon branches, and never writes to
-# any database: both connections run in read-only sessions (scripts/restore-drill-branch.mjs).
+# This workflow never creates, restores, resets or deletes Neon branches, never calls the Neon or
+# Vercel APIs (it has no token for either), and never writes to any database: both connections run
+# in read-only sessions (scripts/restore-drill-branch.mjs), and RESTORE_DRILL_URL should use a
+# read-only role.
 #
-# Setup for one drill:
-#   1. Add the repository secret RESTORE_DRILL_URL = the recovered branch's DIRECT connection
-#      string (not the pooled one). Never paste it into an issue, a commit or a workflow log.
-#   2. Run this workflow with the recovery timestamp used in the Console, in UTC (RFC 3339).
-#   3. Delete the RESTORE_DRILL_URL secret afterwards, and the branch once the founder approves.
+# Setup for one drill (founder, once):
+#   1. GitHub → Settings → Environments → New environment "restore-drill":
+#        - Deployment branches: "Selected branches" → main only.
+#        - Required reviewers: the founder.
+#      Create it BEFORE the first run: a job that names a missing environment creates it with no
+#      protection rules.
+#   2. Add RESTORE_DRILL_URL as an ENVIRONMENT secret of "restore-drill" (not a repository secret):
+#      the recovered branch's DIRECT connection string for a read-only role.
+#   3. Run this workflow from main with the recovery timestamp (UTC, RFC 3339), approve the run.
+#   4. Afterwards delete the RESTORE_DRILL_URL secret.
 #
 # The repository is public: output is limited to check names, pass/fail and timings.
 on:
@@ -31,27 +38,34 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Environment secrets are released only to runs from main, after a reviewer approves.
+    environment: restore-drill
     env:
-      RECOVERED_URL: ${{ secrets.RESTORE_DRILL_URL }}
-      PRODUCTION_URL: ${{ secrets.NEON_DIRECT_URL }}
-      RECOVERY_TIMESTAMP: ${{ inputs.recovery_timestamp }}
       CHECKPOINT_DISABLE: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22.18.0"
           cache: npm
 
+      # No database credential is in the environment while dependencies install and run their
+      # install scripts. Secrets are passed only to the steps below that need them.
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
       - name: Check inputs (no values printed)
+        env:
+          RECOVERED_URL: ${{ secrets.RESTORE_DRILL_URL }}
+          PRODUCTION_URL: ${{ secrets.NEON_DIRECT_URL }}
+          RECOVERY_TIMESTAMP: ${{ inputs.recovery_timestamp }}
         run: |
-          [ -n "$RECOVERED_URL" ] || { echo "Repository secret RESTORE_DRILL_URL is missing."; exit 1; }
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "Run this workflow from main."; exit 1; }
+          [ -n "$RECOVERED_URL" ] || { echo "Environment secret RESTORE_DRILL_URL is missing."; exit 1; }
           [ -n "$PRODUCTION_URL" ] || { echo "Repository secret NEON_DIRECT_URL is missing."; exit 1; }
-          echo "::add-mask::$RECOVERED_URL"
           node -e '
             const a = new URL(process.env.RECOVERED_URL), b = new URL(process.env.PRODUCTION_URL);
             if (a.hostname.replace("-pooler.", ".") === b.hostname.replace("-pooler.", ".")) { console.log("RESTORE_DRILL_URL points at the production endpoint. Use the connection string of the recovered branch instead."); process.exit(1); }
@@ -60,14 +74,20 @@ jobs:
           '
 
       - name: Verify the recovered branch (read-only)
+        env:
+          RECOVERED_URL: ${{ secrets.RESTORE_DRILL_URL }}
+          PRODUCTION_URL: ${{ secrets.NEON_DIRECT_URL }}
+          RECOVERY_TIMESTAMP: ${{ inputs.recovery_timestamp }}
         run: |
           start=$(date +%s)
           node scripts/restore-drill-branch.mjs "$RECOVERED_URL" "$PRODUCTION_URL" "$RECOVERY_TIMESTAMP"
           echo "- Verification run: $(date -u +%Y-%m-%dT%H:%MZ), $(( $(date +%s) - start ))s" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prisma migration status on the recovered branch (read-only)
-        # Exits non-zero when migrations are pending, which is expected only if a migration was
-        # applied to production after the recovery point (the verify step reports which).
+        # Uses only the recovered branch. Exits non-zero when migrations are pending, which is
+        # expected only if a migration was applied to production after the recovery point.
+        env:
+          RECOVERED_URL: ${{ secrets.RESTORE_DRILL_URL }}
         run: |
           DATABASE_URL="$RECOVERED_URL" DIRECT_URL="$RECOVERED_URL" npx prisma migrate status \
             || echo "::warning::Prisma reports pending migrations or could not read the branch; see the verify step."

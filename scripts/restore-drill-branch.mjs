@@ -53,6 +53,19 @@ async function main() {
   const recovered = await connect(recoveredUrl);
   const production = await connect(productionUrl);
   try {
+    // 0. Safeguards. Sessions are read-only either way; this reports whether the credentials could
+    // write at all (a read-only role is the stronger guarantee), and refuses if the "recovered"
+    // connection is in fact the production database.
+    for (const [label, client] of [["recovered branch", recovered], ["production", production]]) {
+      const { can_write: canWrite, read_only: readOnly } = (await client.query(`SELECT has_table_privilege(current_user, 'public."AuditLog"', 'INSERT') AS can_write, current_setting('default_transaction_read_only') AS read_only`)).rows[0];
+      if (readOnly !== "on") failures.push(`${label}: session is not read-only`);
+      notes.push(canWrite ? `${label}: the role could write (session is read-only; a read-only role is recommended)` : `${label}: read-only role`);
+    }
+    // The workflow refuses the same endpoint; as a second guard, compare the audit logs, which differ
+    // as soon as production has written anything after the recovery point.
+    const [ra, pa] = await Promise.all([recovered, production].map(async (c) => (await c.query(`SELECT max("createdAt")::text AS m, count(*)::text AS n FROM "AuditLog"`)).rows[0]));
+    if (ra.m === pa.m && ra.n === pa.n) notes.push("WARNING: the recovered branch and production have identical audit logs. Either production wrote nothing after the recovery point, or both URLs point at the same database. Confirm the URLs before trusting this run.");
+
     // 1. Migrations
     const expected = readdirSync(path.resolve(import.meta.dirname, "../prisma/migrations"), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
     const applied = (await recovered.query(`SELECT migration_name, finished_at, rolled_back_at FROM "_prisma_migrations" ORDER BY migration_name`)).rows;
@@ -113,7 +126,7 @@ async function main() {
              count(*) FILTER (WHERE f."storageProvider" = 'S3') AS in_object_storage
       FROM "FileAsset" f LEFT JOIN "StoredObject" s ON s."key" = f."storageKey"`)).rows[0];
     if (Number(files.corrupt)) failures.push(`${files.corrupt} stored file(s) do not match their recorded SHA-256`);
-    notes.push(`files in the database verified by SHA-256: ${files.checked}; files in object storage (not covered by a database restore): ${files.in_object_storage}; legacy files without bytes in the database: ${files.legacy_elsewhere}`);
+    notes.push(`files in the database verified by SHA-256: ${files.checked}; files in object storage (database checks do not cover their bytes; see plan §8): ${files.in_object_storage}; legacy files without bytes in the database: ${files.legacy_elsewhere}`);
     const unbalanced = Number((await recovered.query(`SELECT count(*) AS n FROM (SELECT "journalEntryId", "assetCode" FROM "LedgerPosting" GROUP BY 1, 2 HAVING sum("amountMinor") <> 0) t`)).rows[0].n);
     if (unbalanced) failures.push(`${unbalanced} ledger journal(s) do not balance`);
 
