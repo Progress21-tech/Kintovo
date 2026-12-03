@@ -1,0 +1,278 @@
+import { createHmac } from "node:crypto";
+import { db } from "@/server/db";
+import type { FinancialVerification, Prisma } from "@/generated/prisma/client";
+import type { FinancialVerificationStatus, VerificationCheckOutcome, VerificationCheckType } from "@/generated/prisma/enums";
+import { effectiveStatus } from "@/server/finance/verification";
+import { companyNamesMatch, namesMatch } from "@/server/finance/names";
+import { premblySandbox, type IdentityCheckResult } from "@/server/finance/prembly";
+import { isRetryable, ProviderConfigError } from "@/server/finance/provider-http";
+
+/**
+ * KYC/KYB orchestration (Stage 5B, Prembly sandbox) on the Stage 5A FinancialVerification model.
+ *
+ * - Financial verification is needed only for financial actions (Stage 5A permission table), never
+ *   to register or browse.
+ * - Data minimisation: the identity number is sent to the provider once and never stored; a
+ *   keyed HMAC of it detects repeated requests. Names and other data returned by the provider are
+ *   compared in memory and discarded. Liveness runs in Prembly's hosted widget, so Kintovo never
+ *   receives face images. Stored: provider reference, check type, outcome, reason code, risk
+ *   level or confidence, dates, and the verification level (e.g. "ID+LIVENESS").
+ * - A provider's "verified" is evidence, not a legal conclusion: the policy (which checks are
+ *   needed) is configuration awaiting the approved compliance policy (docs/finance/24).
+ * - Sandbox results are marked SANDBOX and never grant permissions in production (verification.ts).
+ */
+type Tx = Prisma.TransactionClient;
+export const KYC_POLICY_SETTING = "kyc_policy";
+
+export type KycPolicy = { requireLiveness: boolean; livenessAccept: number; livenessReview: number; requireAml: boolean; validityDays: number | null; maxIdAttempts: number };
+/** Defaults until a compliance policy is approved: ID + liveness; AML off; no expiry; 3 ID attempts. */
+export const DEFAULT_KYC_POLICY: KycPolicy = { requireLiveness: true, livenessAccept: 90, livenessReview: 70, requireAml: false, validityDays: null, maxIdAttempts: 3 };
+
+export async function kycPolicy(client: Tx | typeof db = db): Promise<KycPolicy> {
+  const row = await client.platformSetting.findUnique({ where: { key: KYC_POLICY_SETTING } });
+  const v = (row?.value ?? {}) as Record<string, unknown>;
+  const int = (x: unknown, lo: number, hi: number) => (typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi ? x : null);
+  return {
+    requireLiveness: typeof v.requireLiveness === "boolean" ? v.requireLiveness : DEFAULT_KYC_POLICY.requireLiveness,
+    livenessAccept: int(v.livenessAccept, 50, 100) ?? DEFAULT_KYC_POLICY.livenessAccept,
+    livenessReview: int(v.livenessReview, 0, 100) ?? DEFAULT_KYC_POLICY.livenessReview,
+    requireAml: typeof v.requireAml === "boolean" ? v.requireAml : DEFAULT_KYC_POLICY.requireAml,
+    validityDays: int(v.validityDays, 30, 3650) ?? DEFAULT_KYC_POLICY.validityDays,
+    maxIdAttempts: int(v.maxIdAttempts, 1, 10) ?? DEFAULT_KYC_POLICY.maxIdAttempts,
+  };
+}
+
+export class KycError extends Error {
+  constructor(message: string) { super(message); this.name = "KycError"; }
+}
+
+const RETRYABLE: VerificationCheckOutcome[] = ["UNAVAILABLE", "RATE_LIMITED", "INSUFFICIENT_BALANCE", "PENDING"];
+const UNDER_REVIEW: FinancialVerificationStatus[] = ["REQUIRES_REVIEW", "RESTRICTED", "REJECTED"];
+
+/** Keyed hash of a check's input: detects a repeated request without storing the input. */
+export function requestKey(verificationId: string, type: VerificationCheckType, input: string, env: NodeJS.ProcessEnv = process.env) {
+  const secret = env.KYC_REQUEST_KEY_SECRET || env.AUTH_SECRET;
+  if (!secret || secret.length < 16) throw new ProviderConfigError("KYC_REQUEST_KEY_SECRET (or AUTH_SECRET) must be set to at least 16 characters.");
+  return createHmac("sha256", secret).update(`${verificationId}:${type}:${input}`).digest("hex");
+}
+
+/** Full name from whichever name fields a provider returned (kept in memory only). */
+function returnedName(data: Record<string, unknown>) {
+  const pick = (...keys: string[]) => keys.map((k) => data[k]).find((v) => typeof v === "string" && v.trim()) as string | undefined;
+  return [pick("firstName", "first_name", "firstname"), pick("middleName", "middle_name", "middlename"), pick("lastName", "last_name", "lastname", "surname")].filter(Boolean).join(" ");
+}
+
+async function recordCheck(tx: Tx, verificationId: string, input: { type: VerificationCheckType; key: string | null; result: Pick<IdentityCheckResult, "outcome" | "providerReference" | "reasonCode">; riskLevel?: string | null; confidence?: number | null; reviewedById?: string | null; note?: string | null; provider?: string }) {
+  const data = { verificationId, checkType: input.type, provider: input.provider ?? "PREMBLY", environment: input.provider === "KINTOVO" ? null : ("SANDBOX" as const), requestKey: input.key, providerReference: input.result.providerReference, outcome: input.result.outcome, reasonCode: input.result.reasonCode, riskLevel: input.riskLevel ?? null, confidence: input.confidence ?? null, reviewedById: input.reviewedById ?? null, note: input.note?.slice(0, 500) ?? null };
+  if (input.key) return tx.financialVerificationCheck.upsert({ where: { requestKey: input.key }, update: data, create: data });
+  return tx.financialVerificationCheck.create({ data });
+}
+
+async function setStatus(tx: Tx, v: FinancialVerification, patch: Prisma.FinancialVerificationUpdateInput, audit: { action: string; actorId?: string | null; metadata?: Record<string, unknown> }) {
+  const updated = await tx.financialVerification.update({ where: { id: v.id }, data: patch });
+  await tx.auditLog.create({ data: { actorId: audit.actorId ?? null, action: audit.action, entityType: "FinancialVerification", entityId: v.id, metadata: { from: v.status, to: updated.status, reasonCode: updated.reasonCode, environment: updated.environment, ...audit.metadata } as Prisma.InputJsonValue } });
+  return updated;
+}
+
+/** Moves an individual verification to VERIFIED once every check the policy needs has passed. */
+async function finaliseIndividual(tx: Tx, verificationId: string, policy: KycPolicy, now: Date) {
+  const v = await tx.financialVerification.findUniqueOrThrow({ where: { id: verificationId } });
+  if (UNDER_REVIEW.includes(v.status)) return v;
+  const passed = new Set((await tx.financialVerificationCheck.findMany({ where: { verificationId, outcome: "PASSED" }, select: { checkType: true } })).map((c) => c.checkType));
+  const idPassed = passed.has("BVN") || passed.has("NIN");
+  if (!idPassed) return v;
+  if (policy.requireLiveness && !passed.has("FACE_LIVENESS")) return setStatus(tx, v, { status: "PENDING", level: "ID", reasonCode: "LIVENESS_REQUIRED" }, { action: "KYC_STEP_COMPLETED" });
+  if (policy.requireAml && !passed.has("AML_SCREENING")) return setStatus(tx, v, { status: "PENDING", level: policy.requireLiveness ? "ID+LIVENESS" : "ID", reasonCode: "AML_REQUIRED" }, { action: "KYC_STEP_COMPLETED" });
+  const level = ["ID", policy.requireLiveness ? "LIVENESS" : null, policy.requireAml ? "AML" : null].filter(Boolean).join("+");
+  const expiresAt = policy.validityDays ? new Date(now.getTime() + policy.validityDays * 86_400_000) : null;
+  return setStatus(tx, v, { status: "VERIFIED", level, reasonCode: null, verifiedAt: now, expiresAt }, { action: "KYC_VERIFIED", metadata: { level } });
+}
+
+async function individualVerification(userId: string) {
+  return db.financialVerification.upsert({ where: { userId_kind: { userId, kind: "INDIVIDUAL_KYC" } }, update: {}, create: { userId, kind: "INDIVIDUAL_KYC", status: "NOT_STARTED" } });
+}
+
+export type KycOutcome = { status: FinancialVerificationStatus; reasonCode: string | null; duplicate?: boolean };
+
+/** Step 1 for a professional or business member: BVN or NIN lookup with a name comparison. */
+export async function submitIndividualIdentity(userId: string, input: { idType: "BVN" | "NIN"; idNumber: string }, now = new Date()): Promise<KycOutcome> {
+  const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } });
+  const v = await individualVerification(userId);
+  const current = effectiveStatus(v, now);
+  if (current === "VERIFIED") return { status: "VERIFIED", reasonCode: null };
+  if (UNDER_REVIEW.includes(current)) throw new KycError("Your verification is with our review team. We'll let you know the outcome.");
+  const key = requestKey(v.id, input.idType, input.idNumber.trim());
+  const previous = await db.financialVerificationCheck.findUnique({ where: { requestKey: key } });
+  if (previous && !RETRYABLE.includes(previous.outcome)) return { status: v.status, reasonCode: v.reasonCode, duplicate: true };
+  const policy = await kycPolicy();
+  await db.financialVerification.update({ where: { id: v.id }, data: { status: "PENDING", provider: "PREMBLY", environment: "SANDBOX", reasonCode: "CHECK_IN_PROGRESS" } });
+  const client = premblySandbox();
+  let result = input.idType === "BVN" ? await client.verifyBvn(input.idNumber.trim(), v.id) : await client.verifyNin(input.idNumber.trim(), v.id);
+  if (result.outcome === "PASSED") {
+    const name = returnedName(result.data);
+    if (!name) result = { ...result, outcome: "REVIEW", reasonCode: "NO_NAME_RETURNED" };
+    else if (!namesMatch(user.name, name)) result = { ...result, outcome: "REVIEW", reasonCode: "NAME_MISMATCH" };
+  }
+  result = { ...result, data: {} }; // discard returned identity data
+  return db.$transaction(async (tx) => {
+    await recordCheck(tx, v.id, { type: input.idType, key, result });
+    const fresh = await tx.financialVerification.findUniqueOrThrow({ where: { id: v.id } });
+    switch (result.outcome) {
+      case "PASSED": {
+        const done = await finaliseIndividual(tx, v.id, policy, now);
+        return { status: done.status, reasonCode: done.reasonCode };
+      }
+      case "NOT_FOUND":
+      case "INVALID_INPUT": {
+        const attempts = fresh.attempts + 1;
+        const tooMany = attempts >= policy.maxIdAttempts;
+        const s = await setStatus(tx, fresh, { attempts, status: tooMany ? "REQUIRES_REVIEW" : "NOT_STARTED", reasonCode: tooMany ? "TOO_MANY_ATTEMPTS" : result.reasonCode }, { action: tooMany ? "KYC_SENT_TO_REVIEW" : "KYC_ID_NOT_CONFIRMED" });
+        return { status: s.status, reasonCode: s.reasonCode };
+      }
+      case "BLOCKED": {
+        const s = await setStatus(tx, fresh, { status: "RESTRICTED", reasonCode: "ID_BLOCKED" }, { action: "KYC_RESTRICTED" });
+        return { status: s.status, reasonCode: s.reasonCode };
+      }
+      case "REVIEW": {
+        const s = await setStatus(tx, fresh, { status: "REQUIRES_REVIEW", reasonCode: result.reasonCode }, { action: "KYC_SENT_TO_REVIEW" });
+        return { status: s.status, reasonCode: s.reasonCode };
+      }
+      default: {
+        // Provider unavailable, rate limited or out of balance: nothing is decided; the person
+        // can try again later. A low balance is an operations alert.
+        const s = await setStatus(tx, fresh, { status: "PENDING", reasonCode: result.reasonCode }, { action: result.outcome === "INSUFFICIENT_BALANCE" ? "KYC_PROVIDER_BALANCE_LOW" : "KYC_PROVIDER_UNAVAILABLE", metadata: { waitSeconds: result.waitSeconds ?? null } });
+        return { status: s.status, reasonCode: s.reasonCode };
+      }
+    }
+  });
+}
+
+/**
+ * Step 2: the hosted liveness check. The browser launches Prembly's widget with
+ * user_ref = the verification id; afterwards the session result is read with the secret key.
+ * `expectedVerificationId` (from the signed-in user) stops anyone submitting another person's session.
+ */
+export async function applyLivenessSession(sessionId: string, expectedVerificationId?: string, now = new Date()): Promise<KycOutcome & { outcome: VerificationCheckOutcome }> {
+  let session;
+  try {
+    session = await premblySandbox().getSdkSession(sessionId);
+  } catch (error) {
+    if (isRetryable(error)) return { status: "PENDING", reasonCode: "PROVIDER_UNAVAILABLE", outcome: "UNAVAILABLE" };
+    throw error;
+  }
+  const verificationId = session.userRef ?? "";
+  if (!verificationId || (expectedVerificationId && verificationId !== expectedVerificationId)) {
+    if (expectedVerificationId) await db.auditLog.create({ data: { action: "KYC_LIVENESS_SESSION_MISMATCH", entityType: "FinancialVerification", entityId: expectedVerificationId, metadata: { sessionOwnerMatches: false } } });
+    throw new KycError("This liveness session does not belong to your verification.");
+  }
+  const policy = await kycPolicy();
+  const outcome: VerificationCheckOutcome = !session.verified ? "FAILED" : session.confidence === null ? "REVIEW" : session.confidence >= policy.livenessAccept ? "PASSED" : session.confidence >= policy.livenessReview ? "REVIEW" : "FAILED";
+  const key = requestKey(verificationId, "FACE_LIVENESS", sessionId);
+  return db.$transaction(async (tx) => {
+    const v = await tx.financialVerification.findUniqueOrThrow({ where: { id: verificationId } });
+    await recordCheck(tx, v.id, { type: "FACE_LIVENESS", key, result: { outcome, providerReference: session.providerReference, reasonCode: outcome === "PASSED" ? "OK" : outcome === "REVIEW" ? "LIVENESS_BORDERLINE" : "LIVENESS_FAILED" }, confidence: session.confidence });
+    if (UNDER_REVIEW.includes(v.status)) return { status: v.status, reasonCode: v.reasonCode, outcome };
+    if (outcome === "REVIEW") { const s = await setStatus(tx, v, { status: "REQUIRES_REVIEW", reasonCode: "LIVENESS_BORDERLINE" }, { action: "KYC_SENT_TO_REVIEW" }); return { status: s.status, reasonCode: s.reasonCode, outcome }; }
+    if (outcome === "FAILED") { const s = await setStatus(tx, v, { status: "PENDING", reasonCode: "LIVENESS_FAILED" }, { action: "KYC_LIVENESS_FAILED" }); return { status: s.status, reasonCode: s.reasonCode, outcome }; }
+    const done = await finaliseIndividual(tx, v.id, policy, now);
+    return { status: done.status, reasonCode: done.reasonCode, outcome };
+  });
+}
+
+/** Step 3 (only when the approved policy requires it): AML / PEP / sanctions screening. */
+export async function runAmlScreening(userId: string, input: { dob?: string } = {}, now = new Date()): Promise<KycOutcome> {
+  const policy = await kycPolicy();
+  if (!policy.requireAml) throw new KycError("AML screening is not switched on by the compliance policy.");
+  const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } });
+  const v = await individualVerification(userId);
+  const parts = user.name.trim().split(/\s+/);
+  const result = await premblySandbox().screenAml({ firstName: parts[0] ?? "", lastName: parts.slice(1).join(" ") || parts[0] || "", dob: input.dob }, v.id);
+  const rule = (result.data.rule_evaluation ?? {}) as Record<string, unknown>;
+  const hit = result.data.is_pep === true || result.data.is_sanctioned === true || result.data.is_fatf === true || rule.requires_manual_review === true;
+  const outcome: VerificationCheckOutcome = result.outcome === "PASSED" ? (hit ? "REVIEW" : "PASSED") : result.outcome;
+  const riskLevel = typeof rule.risk_level === "string" ? rule.risk_level.slice(0, 20) : null;
+  return db.$transaction(async (tx) => {
+    await recordCheck(tx, v.id, { type: "AML_SCREENING", key: null, result: { outcome, providerReference: result.providerReference, reasonCode: hit ? "SCREENING_MATCH" : result.reasonCode }, riskLevel });
+    if (outcome === "REVIEW") { const s = await setStatus(tx, v, { status: "REQUIRES_REVIEW", reasonCode: "SCREENING_MATCH" }, { action: "KYC_SENT_TO_REVIEW", metadata: { riskLevel } }); return { status: s.status, reasonCode: s.reasonCode }; }
+    if (outcome !== "PASSED") return { status: v.status, reasonCode: result.reasonCode };
+    const done = await finaliseIndividual(tx, v.id, policy, now);
+    return { status: done.status, reasonCode: done.reasonCode };
+  });
+}
+
+/** KYB: CAC registry lookup for the business, by an owner or admin of the organisation. */
+export async function submitBusinessVerification(organisationId: string, actorId: string, input: { rcNumber: string; companyType: "BN" | "RC" | "IT" | "LP" | "LLP" }, now = new Date()): Promise<KycOutcome> {
+  const membership = await db.organisationMembership.findFirst({ where: { organisationId, userId: actorId, role: { in: ["OWNER", "ADMIN"] } }, select: { id: true } });
+  if (!membership) throw new KycError("Only an owner or admin of the business can verify it.");
+  const org = await db.organisation.findUniqueOrThrow({ where: { id: organisationId }, select: { name: true } });
+  const v = await db.financialVerification.upsert({ where: { organisationId_kind: { organisationId, kind: "BUSINESS_KYB" } }, update: {}, create: { organisationId, kind: "BUSINESS_KYB", status: "NOT_STARTED" } });
+  if (effectiveStatus(v, now) === "VERIFIED") return { status: "VERIFIED", reasonCode: null };
+  if (UNDER_REVIEW.includes(v.status)) throw new KycError("The business verification is with our review team.");
+  const key = requestKey(v.id, "CAC", `${input.companyType}:${input.rcNumber.trim().toUpperCase()}`);
+  const previous = await db.financialVerificationCheck.findUnique({ where: { requestKey: key } });
+  if (previous && !RETRYABLE.includes(previous.outcome)) return { status: v.status, reasonCode: v.reasonCode, duplicate: true };
+  await db.financialVerification.update({ where: { id: v.id }, data: { status: "PENDING", provider: "PREMBLY", environment: "SANDBOX", reasonCode: "CHECK_IN_PROGRESS" } });
+  let result = await premblySandbox().verifyCac(input.rcNumber.trim().toUpperCase(), input.companyType, v.id);
+  if (result.outcome === "PASSED") {
+    const name = typeof result.data.company_name === "string" ? result.data.company_name : "";
+    const status = typeof result.data.company_status === "string" ? result.data.company_status : "";
+    if (!name || !companyNamesMatch(org.name, name)) result = { ...result, outcome: "REVIEW", reasonCode: "COMPANY_NAME_MISMATCH" };
+    else if (status && !/^active$/i.test(status.trim())) result = { ...result, outcome: "REVIEW", reasonCode: "COMPANY_NOT_ACTIVE" };
+  }
+  result = { ...result, data: {} };
+  const policy = await kycPolicy();
+  return db.$transaction(async (tx) => {
+    await recordCheck(tx, v.id, { type: "CAC", key, result });
+    const fresh = await tx.financialVerification.findUniqueOrThrow({ where: { id: v.id } });
+    const patch: Prisma.FinancialVerificationUpdateInput =
+      result.outcome === "PASSED" ? { status: "VERIFIED", level: "CAC", reasonCode: null, verifiedAt: now, expiresAt: policy.validityDays ? new Date(now.getTime() + policy.validityDays * 86_400_000) : null }
+      : result.outcome === "REVIEW" ? { status: "REQUIRES_REVIEW", reasonCode: result.reasonCode }
+      : result.outcome === "NOT_FOUND" || result.outcome === "INVALID_INPUT" ? { status: "NOT_STARTED", reasonCode: result.reasonCode, attempts: fresh.attempts + 1 }
+      : { status: "PENDING", reasonCode: result.reasonCode };
+    const s = await setStatus(tx, fresh, patch, { action: result.outcome === "PASSED" ? "KYB_VERIFIED" : "KYB_CHECK_RECORDED", actorId });
+    return { status: s.status, reasonCode: s.reasonCode };
+  });
+}
+
+/**
+ * Administrative review (platform ADMIN only). Records the decision as a MANUAL_REVIEW check, so
+ * the history shows who decided what and why. A reviewer can verify, restrict, reject, or reopen
+ * (NOT_STARTED) so the person can try again.
+ */
+export async function reviewVerification(verificationId: string, reviewerId: string, decision: "VERIFIED" | "RESTRICTED" | "REJECTED" | "NOT_STARTED", note: string, now = new Date()) {
+  const reviewer = await db.user.findUniqueOrThrow({ where: { id: reviewerId }, select: { platformRole: true } });
+  if (reviewer.platformRole !== "ADMIN") throw new KycError("Only a platform admin can decide financial verifications.");
+  if (note.trim().length < 5) throw new KycError("Add a short reason for the decision.");
+  return db.$transaction(async (tx) => {
+    const v = await tx.financialVerification.findUniqueOrThrow({ where: { id: verificationId } });
+    if (!["REQUIRES_REVIEW", "RESTRICTED", "PENDING", "REJECTED"].includes(v.status)) throw new KycError(`A ${v.status} verification is not awaiting review.`);
+    await recordCheck(tx, v.id, { type: "MANUAL_REVIEW", key: null, provider: "KINTOVO", result: { outcome: decision === "VERIFIED" ? "PASSED" : decision === "NOT_STARTED" ? "PENDING" : "FAILED", providerReference: null, reasonCode: `REVIEW_${decision}` }, reviewedById: reviewerId, note });
+    const policy = await kycPolicy(tx);
+    const patch: Prisma.FinancialVerificationUpdateInput = decision === "VERIFIED"
+      ? { status: "VERIFIED", reasonCode: "MANUAL_REVIEW", reviewedById: reviewerId, verifiedAt: now, expiresAt: policy.validityDays ? new Date(now.getTime() + policy.validityDays * 86_400_000) : null, level: v.level ? `${v.level}+REVIEW` : "REVIEW" }
+      : { status: decision, reasonCode: `REVIEW_${decision}`, reviewedById: reviewerId, ...(decision === "NOT_STARTED" ? { attempts: 0 } : {}) };
+    return setStatus(tx, v, patch, { action: "KYC_REVIEW_DECISION", actorId: reviewerId, metadata: { decision } });
+  });
+}
+
+/** The review queue: statuses and check history only (no identity data exists to show). */
+export async function verificationsAwaitingReview(limit = 50) {
+  return db.financialVerification.findMany({
+    where: { status: { in: ["REQUIRES_REVIEW", "RESTRICTED"] } },
+    orderBy: { updatedAt: "asc" }, take: limit,
+    select: { id: true, kind: true, status: true, reasonCode: true, level: true, environment: true, updatedAt: true, userId: true, organisationId: true, checks: { orderBy: { createdAt: "desc" }, take: 10, select: { checkType: true, outcome: true, reasonCode: true, confidence: true, riskLevel: true, createdAt: true } } },
+  });
+}
+
+/** Webhook path: an SDK session finished. Confirmed through the secret-key API (applyLivenessSession). */
+export async function processPremblyEvent(row: { eventType: string; reference: string | null }): Promise<{ outcome: "PROCESSED" | "IGNORED" | "UNKNOWN_REFERENCE"; note: string }> {
+  if (!row.reference) return { outcome: "IGNORED", note: `Not a session event (${row.eventType}).` };
+  try {
+    const result = await applyLivenessSession(row.reference);
+    if (result.outcome === "UNAVAILABLE") throw new Error("Prembly unavailable; will retry.");
+    return { outcome: "PROCESSED", note: `Liveness ${result.outcome}; verification is ${result.status}.` };
+  } catch (error) {
+    if (error instanceof KycError) return { outcome: "UNKNOWN_REFERENCE", note: error.message };
+    throw error;
+  }
+}

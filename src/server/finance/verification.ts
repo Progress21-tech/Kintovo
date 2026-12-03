@@ -1,4 +1,5 @@
 import type { FinancialVerificationStatus } from "@/generated/prisma/enums";
+import { isProductionDeployment } from "@/server/finance/escrow-provider";
 
 /**
  * Financial verification permissions (DR-002 decision 7; docs/finance/15 §4.2).
@@ -26,11 +27,16 @@ const TABLE: Record<FinancialVerificationStatus, Record<FinancialAction, Permiss
   EXPIRED: { ACCEPT_PAYMENT_TERMS: "DENIED", FUND_MILESTONE: "DENIED", START_FUNDED_WORK: "ALLOWED", RECEIVE_RELEASE: "ALLOWED", CHANGE_BANK_DETAILS: "DENIED" },
 };
 
-export type VerificationView = { status: FinancialVerificationStatus; expiresAt?: Date | null; bankAccountVerifiedAt?: Date | null } | null;
+export type VerificationView = { status: FinancialVerificationStatus; expiresAt?: Date | null; bankAccountVerifiedAt?: Date | null; environment?: "SANDBOX" | "LIVE" | null } | null;
 
-/** The status that applies now: missing → NOT_STARTED; a past expiry turns VERIFIED into EXPIRED. */
-export function effectiveStatus(verification: VerificationView, now = new Date()): FinancialVerificationStatus {
+/**
+ * The status that applies now: missing → NOT_STARTED; a past expiry turns VERIFIED into EXPIRED.
+ * A SANDBOX result (Stage 5B test credentials) counts as NOT_STARTED in a production deployment,
+ * so test identity checks can never unlock real financial actions.
+ */
+export function effectiveStatus(verification: VerificationView, now = new Date(), production = isProductionDeployment()): FinancialVerificationStatus {
   if (!verification) return "NOT_STARTED";
+  if (production && verification.environment === "SANDBOX") return "NOT_STARTED";
   if (verification.status === "VERIFIED" && verification.expiresAt && verification.expiresAt <= now) return "EXPIRED";
   return verification.status;
 }
@@ -39,8 +45,8 @@ export function effectiveStatus(verification: VerificationView, now = new Date()
  * Whether a subject may take a financial action. Receiving a release also needs a verified bank
  * account (DR-002 decision 13); without one the release is held, not refused.
  */
-export function financialPermission(action: FinancialAction, verification: VerificationView, now = new Date()): Permission {
-  const permission = TABLE[effectiveStatus(verification, now)][action];
+export function financialPermission(action: FinancialAction, verification: VerificationView, now = new Date(), production = isProductionDeployment()): Permission {
+  const permission = TABLE[effectiveStatus(verification, now, production)][action];
   if (action === "RECEIVE_RELEASE" && permission === "ALLOWED" && !verification?.bankAccountVerifiedAt) return "HELD";
   return permission;
 }

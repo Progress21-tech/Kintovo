@@ -89,6 +89,24 @@ export function collectedEntries(f: FundingFacts, at: Date): JournalInput[] {
   ].filter((e): e is JournalInput => e !== null);
 }
 
+/**
+ * Pay-after-approval: the processor refunded `refundMinor` of a collected payment of `totalMinor`
+ * (milestone + fee + VAT + disclosed charges). Kintovo's fee and VAT are reversed in proportion
+ * (DR-002 decision 15). The rest was paid out of Kintovo's processor balance on the business's
+ * behalf; it is recorded as REFUND_RECOVERABLE until Finance confirms how the processor debits
+ * refunds on split payments (provider question; docs/finance/24).
+ */
+export function collectionRefundEntries(f: FundingFacts, totalMinor: bigint, refundMinor: bigint, refundId: string, at: Date): JournalInput[] {
+  const fee = prorateHalfUp(f.platformFeeMinor, refundMinor, totalMinor);
+  const vat = prorateHalfUp(f.vatMinor, refundMinor, totalMinor);
+  return [entry(f, "COLLECTION_REFUNDED", `funding:${f.id}:refund:${refundId}`, at, [
+    { owner: PLATFORM, purpose: "PLATFORM_REVENUE", amountMinor: fee },
+    { owner: PLATFORM, purpose: "VAT_PAYABLE", amountMinor: vat },
+    { owner: PLATFORM, purpose: "REFUND_RECOVERABLE", amountMinor: refundMinor - fee - vat },
+    { owner: PLATFORM, purpose: "PROVIDER_RECEIVABLE", amountMinor: -refundMinor },
+  ], { refundMinor: refundMinor.toString(), totalMinor: totalMinor.toString() })].filter((e): e is JournalInput => e !== null);
+}
+
 /** A chargeback the provider debited from Kintovo's settlement. */
 export function chargebackEntries(f: FundingFacts, amountMinor: bigint, eventId: string, at: Date): JournalInput[] {
   return [entry(f, "CHARGEBACK", `funding:${f.id}:chargeback:${eventId}`, at, [
