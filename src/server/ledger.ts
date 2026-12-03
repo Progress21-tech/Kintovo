@@ -1,5 +1,6 @@
 import { db } from "@/server/db";
 import type { Prisma } from "@/generated/prisma/client";
+import { ASSETS } from "@/server/finance/money";
 
 /**
  * Provider-neutral, multi-asset double-entry ledger (ADR-007; payment-readiness.md §3).
@@ -15,15 +16,10 @@ import type { Prisma } from "@/generated/prisma/client";
  */
 
 /** Known assets. A digital asset needs its network before it can be used (none is approved yet). */
-export const KNOWN_ASSETS: Record<string, { kind: "FIAT" | "DIGITAL_ASSET"; decimals: number; network?: string }> = {
-  NGN: { kind: "FIAT", decimals: 2 },
-  USD: { kind: "FIAT", decimals: 2 },
-  GBP: { kind: "FIAT", decimals: 2 },
-  EUR: { kind: "FIAT", decimals: 2 },
-  USDT: { kind: "DIGITAL_ASSET", decimals: 6 },
-};
+export const KNOWN_ASSETS: Record<string, { kind: "FIAT" | "DIGITAL_ASSET"; decimals: number; network?: string }> = ASSETS;
 
-export type LedgerOwner = { type: "ORGANISATION" | "USER" | "PLATFORM"; id: string };
+/** FUNDING owners hold memorandum accounts for money a third party holds (never a Kintovo asset). */
+export type LedgerOwner = { type: "ORGANISATION" | "USER" | "PLATFORM" | "FUNDING"; id: string };
 export type PostingLine = { owner: LedgerOwner; purpose: string; asset: string; amountMinor: bigint };
 export type JournalInput = { type: string; key: string; sourceType: string; sourceId: string; occurredAt: Date; lines: PostingLine[]; metadata?: Record<string, unknown> };
 
@@ -78,6 +74,21 @@ export async function postJournal(input: JournalInput): Promise<boolean> {
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") return false;
     throw error;
   }
+}
+
+/**
+ * Posts an entry inside the caller's transaction, so a state change and its ledger effect commit
+ * together. Returns false when the key was already posted. Callers serialise on the source row
+ * (for example the funding's version), so two runners cannot race on the same key.
+ */
+export async function postJournalInTx(tx: Tx, input: JournalInput): Promise<boolean> {
+  validateJournal(input);
+  if (await tx.journalEntry.findUnique({ where: { idempotencyKey: input.key }, select: { id: true } })) return false;
+  const entry = await tx.journalEntry.create({ data: { type: input.type, idempotencyKey: input.key, sourceType: input.sourceType, sourceId: input.sourceId, occurredAt: input.occurredAt, metadata: (input.metadata ?? undefined) as Prisma.InputJsonValue | undefined } });
+  for (const line of input.lines) {
+    await tx.ledgerPosting.create({ data: { journalEntryId: entry.id, accountId: await accountId(tx, line), assetCode: line.asset, amountMinor: line.amountMinor } });
+  }
+  return true;
 }
 
 /** Balance of one account (sum of postings; positive = net debit). */

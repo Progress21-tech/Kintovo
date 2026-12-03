@@ -18,6 +18,14 @@ Prepared 2 December 2026. Architecture, provider research, compliance due dilige
 | Status | [STAGE_4_COMPLETION_STATUS.md](STAGE_4_COMPLETION_STATUS.md) | Completion assessment: **not complete**, and what is needed |
 | Exit audit | [12-stage4-exit-audit-2026-12-02.md](12-stage4-exit-audit-2026-12-02.md) | Final audit (13:38 UTC): **NO-GO**; code discrepancies, provider evidence levels, register items 14–18, Stage 5 dependency map |
 | Decision brief | [13-founder-decision-brief-2026-12-03.md](13-founder-decision-brief-2026-12-03.md) | Founder decision brief (3 Dec): decisions 1a, 1b, 3, 10, 14, 16 and the fee rate C, each with options, a recommendation and an approval block; code discrepancies; provider and counsel questions. **Nothing decided.** |
+| Revised model (proposed) | [14-revised-model-executive-summary-2026-12-03.md](14-revised-model-executive-summary-2026-12-03.md) | Executive summary of the proposed revision: third-party milestone escrow funded before work, staged KYC, no wallets, free to join. **Unsigned.** |
+| | [15-revised-financial-product-model-2026-12-03.md](15-revised-financial-product-model-2026-12-03.md) | Models A–E compared; lifecycle; KYC/KYB statuses; currency account options; revenue model |
+| | [16-escrow-and-provider-assessment-2026-12-03.md](16-escrow-and-provider-assessment-2026-12-03.md) | Escrow providers (Payluk, EscrowPay, Payscrow, Vesicash, AtaraPay, Escrow.com) and processors, with evidence levels; written questions; none approved |
+| | [17-commercial-economics-2026-12-03.md](17-commercial-economics-2026-12-03.md) | Fee simulations at hypothetical 5%, 8% and 10%; who bears charges; minimum fee; subscriptions |
+| DR-002 (proposed) | [18-founder-decision-brief-dr002-proposed-2026-12-03.md](18-founder-decision-brief-dr002-proposed-2026-12-03.md) | 15 decisions with approval blocks; mapping to DR-001 and brief 13. **Nothing approved.** |
+| | [19-stage5-revised-plan-2026-12-03.md](19-stage5-revised-plan-2026-12-03.md) | Stage 5A–5D with gates (replaces `09` §3 only if approved) |
+| DR-002 | [20-dr002-founder-decisions-2026-12-03.md](20-dr002-founder-decisions-2026-12-03.md) | **Approved 3 Dec 2026** (in conversation): option A in all 15 decisions; supporting rules from `13`; amends DR-001 A's trigger; authorises Stage 5A only |
+| Stage 5A | [21-stage5a-implementation-report-2026-12-03.md](21-stage5a-implementation-report-2026-12-03.md) | Financial foundation built (provider-independent; mock provider only; no money moves): registry, exact money, fee snapshots, funding state machine, ledger, KYC statuses, webhooks, reconciliation |
 
 ## Key findings
 

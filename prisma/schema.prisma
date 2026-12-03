@@ -297,6 +297,8 @@ model User {
   disputeNotes    DisputeNote[]
   @@index([lastActiveAt, disabledAt, bannedAt])
   uploadSessions UploadSession[] @relation("UploadSessionOwner")
+  receivedFundings MilestoneFunding[] @relation("FundingRecipient")
+  financialVerifications FinancialVerification[] @relation("VerificationSubject")
 }
 
 model Organisation {
@@ -314,6 +316,8 @@ model Organisation {
   invitations OrganisationInvitation[]
   campaigns   Campaign[]
   pagaAccount PagaAccount? @relation("PagaOrganisationAccount")
+  milestoneFundings MilestoneFunding[]
+  financialVerifications FinancialVerification[]
 }
 
 model OrganisationInvitation {
@@ -570,6 +574,14 @@ model AgreementVersion {
   acceptanceCriteria String[] @default([])
   reviewWindowDays Int @default(5)
   sourceProposalId String?
+  /// Exact amount in the asset's minor unit (kobo/cents). Backfilled and kept in step with `amount` by a database trigger.
+  amountMinor BigInt?
+  /// Platform fee snapshot taken when both parties accept (null = no approved rate was configured).
+  platformFeeBps Int?
+  platformFeeMinMinor BigInt?
+  platformFeeMaxMinor BigInt?
+  feeSnapshotSource String?
+  feeSnapshotAt DateTime?
   agreement   Agreement @relation(fields: [agreementId], references: [id], onDelete: Cascade)
   createdAt   DateTime  @default(now())
 }
@@ -590,10 +602,17 @@ model Milestone {
   revisionCount      Int                  @default(0)
   status             MilestoneStatus      @default(NOT_STARTED)
   sourceAgreementId  String?             @unique
+  amountMinor        BigInt?
+  platformFeeBps     Int?
+  platformFeeMinMinor BigInt?
+  platformFeeMaxMinor BigInt?
+  feeSnapshotSource  String?
+  feeSnapshotAt      DateTime?
   project            Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
   assignedProfile    ProfessionalProfile? @relation(fields: [assignedProfileId], references: [id])
   sourceAgreement    Agreement?          @relation(fields: [sourceAgreementId], references: [id])
   compensationObligation CompensationObligation?
+  funding            MilestoneFunding?
   submissions        Submission[]
   events             MilestoneEvent[]
   disputes           Dispute[]
@@ -955,6 +974,10 @@ model CompensationObligation {
   createdById   String?
   amount        Int
   currency      String
+  amountMinor   BigInt?
+  platformFeeBps Int?
+  platformFeeMinor BigInt?
+  feeSnapshotSource String?
   status        CompensationStatus @default(PENDING)
   provider      String             @default("MOCK")
   simulated     Boolean            @default(true)
@@ -1275,6 +1298,7 @@ model MilestoneSettlementProposal {
   proposedById  String
   amount        Int
   currency      String
+  amountMinor  BigInt?
   reason        String
   status        SettlementProposalStatus @default(PENDING)
   respondedById String?
@@ -1437,4 +1461,183 @@ model LedgerPosting {
   asset          LedgerAsset   @relation(fields: [assetCode], references: [code])
   @@index([accountId])
   @@index([journalEntryId])
+}
+
+// ---------------------------------------------------------------------------
+// Stage 5A financial foundation (DR-002, 3 December 2026). Provider-independent:
+// nothing here moves money. Escrowed funds are held by a third party, never by Kintovo.
+// ---------------------------------------------------------------------------
+
+enum FundingModel {
+  THIRD_PARTY_ESCROW
+  PAY_AFTER_APPROVAL
+}
+
+/// Escrow path: NOT_FUNDED → FUNDING_REQUESTED → FUNDED_IN_ESCROW → RELEASE_REQUESTED → RELEASED
+/// (or ON_HOLD_DISPUTE, REFUND_REQUESTED → REFUNDED, SPLIT_REQUESTED → PARTIALLY_RELEASED).
+/// Fallback path (pay after approval): NOT_FUNDED → DUE → PAYMENT_INITIATED → COLLECTED → PAID_TO_PROFESSIONAL.
+enum FundingStatus {
+  NOT_FUNDED
+  FUNDING_REQUESTED
+  FUNDING_FAILED
+  FUNDED_IN_ESCROW
+  ON_HOLD_DISPUTE
+  RELEASE_REQUESTED
+  RELEASED
+  REFUND_REQUESTED
+  REFUNDED
+  SPLIT_REQUESTED
+  PARTIALLY_RELEASED
+  DUE
+  PAYMENT_INITIATED
+  PAYMENT_FAILED
+  COLLECTED
+  PAID_TO_PROFESSIONAL
+  CHARGED_BACK
+  CANCELLED
+}
+
+enum FinancialVerificationStatus {
+  NOT_STARTED
+  PENDING
+  VERIFIED
+  REQUIRES_REVIEW
+  RESTRICTED
+  REJECTED
+  EXPIRED
+}
+
+enum FinancialVerificationKind {
+  INDIVIDUAL_KYC
+  BUSINESS_KYB
+}
+
+enum ProviderEventStatus {
+  RECEIVED
+  PROCESSED
+  REJECTED
+  FAILED
+}
+
+/// One per milestone when a payment model is active. Amounts are exact minor units in `assetCode`.
+model MilestoneFunding {
+  id                    String        @id @default(cuid())
+  reference             String        @unique
+  milestoneId           String        @unique
+  organisationId        String
+  recipientUserId       String
+  model                 FundingModel
+  status                FundingStatus @default(NOT_FUNDED)
+  assetCode             String
+  milestoneAmountMinor  BigInt
+  platformFeeBps        Int?
+  platformFeeMinor      BigInt        @default(0)
+  vatMinor              BigInt        @default(0)
+  businessChargesMinor  BigInt        @default(0)
+  totalDueMinor         BigInt
+  fundedMinor           BigInt        @default(0)
+  releasedMinor         BigInt        @default(0)
+  refundedMinor         BigInt        @default(0)
+  feeRecognisedMinor    BigInt        @default(0)
+  feeReversedMinor      BigInt        @default(0)
+  provider              String
+  providerReference     String?
+  simulated             Boolean       @default(true)
+  holdReason            String?
+  version               Int           @default(0)
+  statusChangedAt       DateTime      @default(now())
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  milestone             Milestone     @relation(fields: [milestoneId], references: [id], onDelete: Restrict)
+  organisation          Organisation  @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  recipient             User          @relation("FundingRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
+  events                MilestoneFundingEvent[]
+  @@unique([provider, providerReference])
+  @@index([status, statusChangedAt])
+  @@index([organisationId])
+  @@index([recipientUserId])
+}
+
+/// Append-only audit trail of funding state changes. `idempotencyKey` makes each effect happen once.
+model MilestoneFundingEvent {
+  id             String           @id @default(cuid())
+  fundingId      String
+  fromStatus     FundingStatus
+  toStatus       FundingStatus
+  reason         String
+  actorId        String?
+  providerEventId String?
+  idempotencyKey String           @unique
+  metadata       Json?
+  createdAt      DateTime         @default(now())
+  funding        MilestoneFunding @relation(fields: [fundingId], references: [id], onDelete: Cascade)
+  @@index([fundingId, createdAt])
+}
+
+/// Every provider webhook received, stored before processing; (provider, eventId) is unique.
+model ProviderEvent {
+  id          String              @id @default(cuid())
+  provider    String
+  eventId     String
+  eventType   String
+  reference   String?
+  payloadHash String
+  status      ProviderEventStatus @default(RECEIVED)
+  note        String?
+  receivedAt  DateTime            @default(now())
+  processedAt DateTime?
+  @@unique([provider, eventId])
+  @@index([status, receivedAt])
+  @@index([reference])
+}
+
+model ReconciliationRun {
+  id         String               @id @default(cuid())
+  scope      String
+  provider   String?
+  checked    Int                  @default(0)
+  issueCount Int                  @default(0)
+  startedAt  DateTime             @default(now())
+  finishedAt DateTime?
+  items      ReconciliationItem[]
+  @@index([scope, startedAt])
+}
+
+model ReconciliationItem {
+  id        String            @id @default(cuid())
+  runId     String
+  kind      String
+  reference String
+  detail    String
+  expected  String?
+  actual    String?
+  createdAt DateTime          @default(now())
+  run       ReconciliationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  @@index([runId])
+  @@index([kind, createdAt])
+}
+
+/// Financial verification (KYC/KYB), separate from profile trust reviews. Stores the provider's
+/// reference and outcome only: no identity documents or images are kept here.
+model FinancialVerification {
+  id                    String                      @id @default(cuid())
+  kind                  FinancialVerificationKind
+  userId                String?
+  organisationId        String?
+  status                FinancialVerificationStatus @default(NOT_STARTED)
+  provider              String?
+  providerReference     String?
+  reasonCode            String?
+  verifiedAt            DateTime?
+  expiresAt             DateTime?
+  bankAccountVerifiedAt DateTime?
+  bankAccountReference  String?
+  reviewedById          String?
+  createdAt             DateTime                    @default(now())
+  updatedAt             DateTime                    @updatedAt
+  user                  User?                       @relation("VerificationSubject", fields: [userId], references: [id], onDelete: Cascade)
+  organisation          Organisation?               @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  @@unique([userId, kind])
+  @@unique([organisationId, kind])
+  @@index([status])
 }

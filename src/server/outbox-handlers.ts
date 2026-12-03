@@ -4,6 +4,7 @@ import { ensurePagaOrganisationAccount, ensurePagaUserAccount } from "@/server/p
 import { transferApprovedMilestoneCompensation } from "@/server/paga-compensation";
 import { startPagaBankTransfer } from "@/server/paga-payouts";
 import { topUpPagaSubsidiaryAccount } from "@/server/paga";
+import "@/server/finance/escrow-outbox";
 
 /**
  * Outbox handlers for Paga side effects. Each one re-reads current state, does nothing if the
@@ -23,6 +24,11 @@ export const OUTBOX_TYPES = {
 } as const;
 
 const pagaEnabled = () => process.env.PAGA_ENABLE_SANDBOX === "true";
+/**
+ * The Paga wallet model (prefunded balances, approval-triggered transfers) is retired by DR-002.
+ * Its Sandbox code stays available only for existing testing, behind this explicit flag.
+ */
+export const legacyPagaWalletEnabled = () => process.env.PAGA_LEGACY_WALLET_FLOW === "true";
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 export const outboxKeys = {
@@ -56,6 +62,7 @@ registerOutboxHandler(OUTBOX_TYPES.pagaCompensation, async (payload) => {
   if (before.status === "PROVIDER_CONFIRMED_PAID" || before.pagaTransfer?.completedAt) return "Paga already confirmed this transfer.";
   if (before.simulated || before.status !== "PENDING") throw new OutboxSkip(`Obligation is ${before.simulated ? "simulated" : before.status}; no Paga transfer is due.`);
   if (!pagaEnabled()) throw new OutboxSkip("Paga is not enabled; Finance settles this obligation manually.");
+  if (!legacyPagaWalletEnabled()) throw new OutboxSkip("The Paga wallet flow is retired (DR-002); no transfer is made.");
   await transferApprovedMilestoneCompensation(id);
   const after = await read();
   if (after?.status === "PROVIDER_CONFIRMED_PAID" || after?.pagaTransfer?.completedAt) return "Paga confirmed the transfer.";
@@ -113,7 +120,7 @@ export async function enqueueRecoverySweep() {
     const id = account.organisationId ?? account.userId;
     if (id) await enqueue(db, { type: OUTBOX_TYPES.pagaProvision, idempotencyKey: outboxKeys.provision(kind, id), payload: { kind, id } });
   }
-  for (const obligation of obligations) {
+  for (const obligation of legacyPagaWalletEnabled() ? obligations : []) {
     await enqueue(db, { type: OUTBOX_TYPES.pagaCompensation, idempotencyKey: outboxKeys.compensation(obligation.id), payload: { obligationId: obligation.id } });
   }
   return { provisioning: accounts.length, compensation: obligations.length };
@@ -121,6 +128,7 @@ export async function enqueueRecoverySweep() {
 
 /** Queues the Paga transfer for a new obligation. Call inside the transaction that creates it. */
 export async function queueCompensation(tx: Parameters<typeof enqueue>[0], obligationId: string) {
+  if (!legacyPagaWalletEnabled()) return;
   await enqueue(tx, { type: OUTBOX_TYPES.pagaCompensation, idempotencyKey: outboxKeys.compensation(obligationId), payload: { obligationId } });
 }
 
@@ -129,6 +137,7 @@ export async function queueCompensation(tx: Parameters<typeof enqueue>[0], oblig
  * the result right away. If it fails, the event stays queued and is retried with backoff.
  */
 export async function processCompensationNow(obligationId: string) {
+  if (!legacyPagaWalletEnabled()) return;
   const { processOutbox } = await import("@/server/outbox");
   await processOutbox({ onlyKey: outboxKeys.compensation(obligationId) }).catch((error) => {
     console.error(JSON.stringify({ level: "error", event: "outbox_immediate_failed", obligationId, message: error instanceof Error ? error.message : String(error) }));

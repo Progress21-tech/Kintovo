@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
 import { createSimulatedSettlement, verifyPaymentWebhookSignature } from "./payments";
-import { calculatePaymentFeeBreakdown } from "./payment-fees";
+import { calculateMilestoneCharge } from "./payment-fees";
 
 test("simulated settlement is explicitly marked as mock", () => {
   const time = new Date("2026-01-02T03:04:05.000Z");
@@ -22,23 +22,9 @@ test("webhook signature verification checks the raw-body HMAC", () => {
   assert.equal(verifyPaymentWebhookSignature(body, null, secret), false);
 });
 
-test("platform fee breakdown preserves the gross amount and calculates recipient funds", () => {
-  assert.deepEqual(calculatePaymentFeeBreakdown({
-    grossAmount: 100_000,
-    currency: "NGN",
-    platformFeeBps: 1_000,
-    providerFee: 1_500,
-    feePayer: "BUSINESS",
-  }), {
-    grossAmount: 100_000,
-    platformFee: 10_000,
-    providerFee: 1_500,
-    recipientAmount: 98_500,
-    currency: "NGN",
-  });
-});
-
-test("recipient-paid platform fees reduce the recipient amount", () => {
-  const result = calculatePaymentFeeBreakdown({ grossAmount: 100_000, currency: "NGN", platformFeeBps: 1_000, providerFee: 1_500, feePayer: "RECIPIENT" });
-  assert.equal(result.recipientAmount, 88_500);
+test("the corrected fee calculator never reduces the recipient (DR-001 B, audit issue 1)", () => {
+  const result = calculateMilestoneCharge({ milestoneMinor: BigInt(10_000_000), assetCode: "NGN", rate: { bps: 1_000, minMinor: null, maxMinor: null }, businessCharges: [{ kind: "ESCROW_FEE", amountMinor: BigInt(150_000) }] });
+  assert.equal(result.recipientMinor, BigInt(10_000_000));
+  assert.equal(result.platformFeeMinor, BigInt(1_000_000));
+  assert.equal(result.totalDueMinor, BigInt(11_150_000));
 });

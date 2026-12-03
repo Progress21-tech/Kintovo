@@ -1,5 +1,9 @@
 # Decision register: commercial and operational decisions (2 December 2026)
 
+> **Note added 3 December 2026 (not an amendment):** a revised model has been proposed (third-party milestone escrow, funded before work) in `14`–`19`, with an unsigned decision package `18-founder-decision-brief-dr002-proposed-2026-12-03.md`. DR-002 decision 3 would supersede item 4 (it adds escrow charges); decision 10 would amend item 16. Nothing here changes unless the founder signs DR-002.
+
+> **Update, 3 December 2026:** the founder approved DR-002 (`20-dr002-founder-decisions-2026-12-03.md`), explicitly in conversation. Decided by it: items **1a, 1b, 3** (as recommended in `13`), **4** (superseded: the business bears disclosed payment, escrow and payout charges), **10** (separate campaign-fee setting; campaign payments after the pilot), **14** (Paga wallet retired), **16** (amended: campaigns follow the milestone pilot), and **1** (research process only, no rate). The table below is kept as written on 2 December.
+
 These are open founder decisions. "Recommended provisional approach" is a recommendation, not a decision.
 
 **Blocks Stage 5:**
