@@ -6,6 +6,8 @@
 - **No provider was contacted.** No account, application or sandbox sign-up was made, and no terms were accepted. **No written provider answers have been received.** The questionnaires in `23` are ready for the founder to send.
 - **No real money moved.** No provider API was called; the only escrow adapter is still the in-process mock, which refuses to run in production.
 
+**Merged, 3 December 2026:** the founder merged pull request [#4](https://github.com/Progress21-tech/Kintovo/pull/4) into `main` as `d465ee7` (commits `917cd90` and `59598ee`). CI passed on the pull request (run 47045433798) and on `main` (run 47045456745). After the deploy, production `/api/health` reported `database: ok` and `schema: current`, and `/api/health/jobs` reported `ok`. The mock escrow webhook route returns 404 in production. There were no migrations and no settings changes. **The merge doesn't change the qualification outcome:** no provider is selected, and the sandbox integration stays blocked.
+
 **Retrieval:** everything below was read on **3 December 2026** from public pages, unless stated otherwise.
 
 ## Evidence levels
