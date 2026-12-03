@@ -6,6 +6,9 @@ import { z } from "zod";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { canApproveSpend, canManageProjects } from "@/server/permissions";
+import { snapshotAgreementFee } from "@/server/finance/snapshots";
+import { activePaymentModel, createFundingForMilestone } from "@/server/finance/funding";
+import { financialPermission } from "@/server/finance/verification";
 
 const splitLines = (value: string, max = 12) => [...new Set(value.split("\n").map((item) => item.trim()).filter(Boolean))].slice(0, max);
 function parseAmount(value: FormDataEntryValue | null) { const text = String(value ?? "").trim(); if (!text) return null; const amount = Number(text); return Number.isSafeInteger(amount) && amount >= 0 ? amount : NaN; }
@@ -183,6 +186,13 @@ export async function acceptAgreement(formData: FormData) {
   const isTalent = agreement.engagement.professional.userId === user.id;
   if (!isBuyer && !isTalent) return actionError("You are not a party to this agreement.");
   if (isBuyer && agreement.buyerAcceptedAt || isTalent && agreement.talentAcceptedAt) return actionError("You have already accepted this agreement.");
+  if (await activePaymentModel(db)) {
+    // DR-002 decision 7: agreements with payment terms need financial verification first.
+    const verification = isBuyer
+      ? await db.financialVerification.findUnique({ where: { organisationId_kind: { organisationId: agreement.engagement.project.organisationId, kind: "BUSINESS_KYB" } } })
+      : await db.financialVerification.findUnique({ where: { userId_kind: { userId: user.id, kind: "INDIVIDUAL_KYC" } } });
+    if (financialPermission("ACCEPT_PAYMENT_TERMS", verification) !== "ALLOWED") return actionError(isBuyer ? "Your business must complete verification (KYB) before accepting an agreement with payment terms." : "Complete identity verification before accepting an agreement with payment terms.");
+  }
   const now = new Date();
   await db.$transaction(async (tx) => {
     await tx.agreement.update({ where: { id: agreement.id }, data: isBuyer ? { buyerAcceptedAt: now, buyerAcceptedById: user.id } : { talentAcceptedAt: now, talentAcceptedById: user.id } });
@@ -191,12 +201,17 @@ export async function acceptAgreement(formData: FormData) {
     const talentAccepted = Boolean(refreshed.talentAcceptedAt || isTalent);
     await tx.auditLog.create({ data: { actorId: user.id, action: isBuyer ? "BUYER_ACCEPTED_AGREEMENT" : "TALENT_ACCEPTED_AGREEMENT", entityType: "Agreement", entityId: agreement.id } });
     if (buyerAccepted && talentAccepted) {
+      // Fee snapshot at acceptance (brief 13 item 1a), taken before the previous version is superseded (item 1b).
+      const feeFields = await snapshotAgreementFee(tx, agreement.id, now);
       await tx.agreement.updateMany({ where: { engagementId: agreement.engagementId, status: "ACTIVE", id: { not: agreement.id } }, data: { status: "SUPERSEDED" } });
       await tx.agreement.update({ where: { id: agreement.id }, data: { status: "ACTIVE", acceptedAt: now } });
       await tx.engagement.update({ where: { id: agreement.engagementId }, data: { status: "ACTIVE" } });
       await tx.project.update({ where: { id: agreement.engagement.project.id }, data: { status: "ACTIVE" } });
       const existingMilestone = await tx.milestone.findFirst({ where: { sourceAgreementId: agreement.id } });
-      if (!existingMilestone) await tx.milestone.create({ data: { sourceAgreementId: agreement.id, projectId: agreement.engagement.project.id, assignedProfileId: agreement.engagement.professional.id, title: agreement.version === 1 ? "Agreed project deliverables" : `Amended deliverables · agreement v${agreement.version}`, description: agreement.terms!.scope, deliverables: agreement.terms!.deliverables, amount: agreement.terms!.amount, currency: agreement.terms!.currency, dueAt: agreement.terms!.dueAt, acceptanceCriteria: agreement.terms!.acceptanceCriteria, revisionAllowance: agreement.terms!.revisionAllowance } });
+      if (!existingMilestone) {
+        const milestone = await tx.milestone.create({ data: { ...(feeFields ?? {}), sourceAgreementId: agreement.id, projectId: agreement.engagement.project.id, assignedProfileId: agreement.engagement.professional.id, title: agreement.version === 1 ? "Agreed project deliverables" : `Amended deliverables · agreement v${agreement.version}`, description: agreement.terms!.scope, deliverables: agreement.terms!.deliverables, amount: agreement.terms!.amount, currency: agreement.terms!.currency, dueAt: agreement.terms!.dueAt, acceptanceCriteria: agreement.terms!.acceptanceCriteria, revisionAllowance: agreement.terms!.revisionAllowance } });
+        await createFundingForMilestone(tx, milestone.id);
+      }
       await tx.notification.create({ data: { category: "PROPOSAL", userId: isBuyer ? agreement.engagement.professional.userId : agreement.engagement.createdById, title: "Agreement active", body: "Both parties accepted the agreement. The project workspace is now active." } });
     }
   });

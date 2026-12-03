@@ -1,0 +1,163 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+/**
+ * Provider-independent escrow and payment boundary (Stage 5A).
+ *
+ * Stage 5A has NO real provider. The only adapter is a deterministic in-process mock that never
+ * makes a network request. Asking for any other provider throws, and the mock itself refuses to
+ * run in a production deployment, so no live request or money movement can happen from here.
+ * A real adapter is Stage 5B/5C work and needs written provider approval and counsel (DR-002).
+ */
+export type ProviderFundingState = "PENDING" | "FUNDED" | "FAILED" | "RELEASED" | "REFUNDED" | "SPLIT";
+
+export type ProviderFundingStatus = {
+  providerReference: string;
+  state: ProviderFundingState;
+  assetCode: string;
+  /** Money the provider confirms it holds or held for this funding (milestone + fee + VAT). */
+  securedMinor: bigint;
+  /** Milestone amount paid to the professional's verified bank account. */
+  releasedMinor: bigint;
+  /** Milestone amount returned to the business's original payment method or bank account. */
+  refundedMinor: bigint;
+};
+
+export type CreateFundingInput = { reference: string; assetCode: string; securedMinor: bigint; chargesMinor: bigint; milestoneMinor: bigint };
+export type ParsedWebhook = { eventId: string; type: string; providerReference: string };
+
+export interface EscrowProviderAdapter {
+  readonly name: string;
+  readonly simulated: boolean;
+  createFunding(input: CreateFundingInput): Promise<{ providerReference: string }>;
+  getStatus(providerReference: string): Promise<ProviderFundingStatus>;
+  release(providerReference: string): Promise<void>;
+  refund(providerReference: string): Promise<void>;
+  split(providerReference: string, releaseMinor: bigint): Promise<void>;
+  /** Tells the provider a dispute was opened. The provider (or an independent adjudicator) decides (DR-002 decision 12). */
+  openDispute(providerReference: string): Promise<void>;
+  verifyWebhook(rawBody: string, headers: Headers, now?: Date): boolean;
+  parseWebhook(rawBody: string): ParsedWebhook;
+}
+
+export class ProviderNotApprovedError extends Error {
+  constructor(name: string) {
+    super(`${name} is not an approved escrow or payment provider. Stage 5A allows only the in-process mock; real providers need written approval and legal review (DR-002).`);
+    this.name = "ProviderNotApprovedError";
+  }
+}
+
+export class ProviderRequestError extends Error {}
+
+/** True in a Vercel production deployment, or when NODE_ENV is production outside tests. */
+export function isProductionDeployment(env: NodeJS.ProcessEnv = process.env) {
+  return env.VERCEL_ENV === "production" || (env.NODE_ENV === "production" && env.KINTOVO_TEST_RUNTIME !== "1");
+}
+
+type MockRecord = { status: ProviderFundingStatus; milestoneMinor: bigint };
+
+/**
+ * Deterministic mock escrow provider. State lives in this process only. Test helpers simulate
+ * what a real provider would do: the business paying, a failure, a provider dispute decision.
+ */
+export class MockEscrowProvider implements EscrowProviderAdapter {
+  readonly name = "MOCK";
+  readonly simulated = true;
+  private readonly records = new Map<string, MockRecord>();
+  private failures = 0;
+
+  constructor(private readonly webhookSecret = process.env.ESCROW_MOCK_WEBHOOK_SECRET ?? "") {}
+
+  private guard() {
+    if (isProductionDeployment()) throw new ProviderNotApprovedError("The mock escrow provider (refused in production)");
+    if (this.failures > 0) { this.failures -= 1; throw new ProviderRequestError("Mock provider: simulated request failure."); }
+  }
+  private get(ref: string) {
+    const record = this.records.get(ref);
+    if (!record) throw new ProviderRequestError(`Mock provider: unknown reference ${ref}.`);
+    return record;
+  }
+
+  async createFunding(input: CreateFundingInput) {
+    this.guard();
+    const providerReference = `mock_esc_${input.reference}`;
+    if (!this.records.has(providerReference)) {
+      this.records.set(providerReference, { milestoneMinor: input.milestoneMinor, status: { providerReference, state: "PENDING", assetCode: input.assetCode, securedMinor: BigInt(0), releasedMinor: BigInt(0), refundedMinor: BigInt(0) } });
+    }
+    return { providerReference };
+  }
+  async getStatus(ref: string) { this.guard(); return { ...this.get(ref).status }; }
+  async release(ref: string) {
+    this.guard();
+    const record = this.get(ref);
+    if (record.status.state !== "FUNDED") throw new ProviderRequestError(`Mock provider: cannot release from ${record.status.state}.`);
+    record.status = { ...record.status, state: "RELEASED", releasedMinor: record.milestoneMinor };
+  }
+  async refund(ref: string) {
+    this.guard();
+    const record = this.get(ref);
+    if (record.status.state !== "FUNDED") throw new ProviderRequestError(`Mock provider: cannot refund from ${record.status.state}.`);
+    record.status = { ...record.status, state: "REFUNDED", refundedMinor: record.milestoneMinor };
+  }
+  async split(ref: string, releaseMinor: bigint) {
+    this.guard();
+    const record = this.get(ref);
+    if (record.status.state !== "FUNDED") throw new ProviderRequestError(`Mock provider: cannot split from ${record.status.state}.`);
+    if (releaseMinor < BigInt(0) || releaseMinor > record.milestoneMinor) throw new ProviderRequestError("Mock provider: split amount out of range.");
+    record.status = { ...record.status, state: "SPLIT", releasedMinor: releaseMinor, refundedMinor: record.milestoneMinor - releaseMinor };
+  }
+  async openDispute(ref: string) { this.guard(); this.get(ref); }
+
+  // --- Test helpers (simulate the outside world) ---
+  /** The business paid; the provider secured `securedMinor` (pass a different amount to simulate a mismatch). */
+  simulatePayment(ref: string, securedMinor: bigint) { const record = this.get(ref); record.status = { ...record.status, state: "FUNDED", securedMinor }; }
+  simulateFailure(ref: string) { const record = this.get(ref); record.status = { ...record.status, state: "FAILED" }; }
+  /** The provider's adjudicator decided a dispute. */
+  simulateDecision(ref: string, releaseMinor: bigint) {
+    const record = this.get(ref);
+    const state: ProviderFundingState = releaseMinor === record.milestoneMinor ? "RELEASED" : releaseMinor === BigInt(0) ? "REFUNDED" : "SPLIT";
+    record.status = { ...record.status, state, releasedMinor: releaseMinor, refundedMinor: record.milestoneMinor - releaseMinor };
+  }
+  failNextRequests(count: number) { this.failures = count; }
+  reset() { this.records.clear(); this.failures = 0; }
+
+  /** Signs a webhook the way the mock expects: HMAC-SHA256 over "<timestamp>.<body>". */
+  signWebhook(rawBody: string, timestamp = Math.floor(Date.now() / 1000)) {
+    const signature = createHmac("sha256", this.webhookSecret).update(`${timestamp}.${rawBody}`).digest("hex");
+    return `t=${timestamp},v1=${signature}`;
+  }
+  verifyWebhook(rawBody: string, headers: Headers, now = new Date()) {
+    if (!this.webhookSecret) return false;
+    const header = headers.get("x-mock-escrow-signature") ?? "";
+    const match = /^t=(\d{1,12}),v1=([0-9a-f]{64})$/.exec(header);
+    if (!match) return false;
+    const timestamp = Number(match[1]);
+    if (Math.abs(now.getTime() / 1000 - timestamp) > 300) return false; // replay window
+    const expected = createHmac("sha256", this.webhookSecret).update(`${timestamp}.${rawBody}`).digest();
+    const supplied = Buffer.from(match[2], "hex");
+    return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+  }
+  parseWebhook(rawBody: string): ParsedWebhook {
+    const value = JSON.parse(rawBody) as Record<string, unknown>;
+    const eventId = typeof value.eventId === "string" ? value.eventId : "";
+    const type = typeof value.type === "string" ? value.type : "";
+    const providerReference = typeof value.reference === "string" ? value.reference : "";
+    if (!eventId || !type || !providerReference || eventId.length > 200 || providerReference.length > 200) throw new ProviderRequestError("Malformed webhook.");
+    return { eventId, type, providerReference };
+  }
+}
+
+let mockSingleton: MockEscrowProvider | null = null;
+
+/** Returns the configured adapter. Stage 5A: only "MOCK" exists; anything else is refused. */
+export function getEscrowProvider(name = process.env.ESCROW_PROVIDER ?? "MOCK"): EscrowProviderAdapter {
+  if (name.toUpperCase() !== "MOCK") throw new ProviderNotApprovedError(name);
+  if (isProductionDeployment()) throw new ProviderNotApprovedError("The mock escrow provider (refused in production)");
+  mockSingleton ??= new MockEscrowProvider();
+  return mockSingleton;
+}
+
+/** Test access to the shared mock. */
+export function mockEscrowProvider() {
+  const provider = getEscrowProvider("MOCK");
+  return provider as MockEscrowProvider;
+}
