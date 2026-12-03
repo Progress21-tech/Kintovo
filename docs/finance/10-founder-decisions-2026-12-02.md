@@ -1,5 +1,7 @@
 # DR-001: Founder decisions on the payment model (2 December 2026)
 
+> **Note added 3 December 2026 (not an amendment):** a revised model has been proposed (third-party milestone escrow, funded before work) in `14`–`19`, with an unsigned decision package `18-founder-decision-brief-dr002-proposed-2026-12-03.md`. If signed, DR-002 decisions 1 and 2 would amend decision A's payment trigger; decisions B and C would be unchanged. This record stays as approved. Nothing here changes unless the founder signs DR-002.
+
 **Status:** approved by the founder as the **provisional business model**.
 - This is **not** a legal opinion and **not** provider approval.
 - No code, provider setting or production configuration changes with this record.

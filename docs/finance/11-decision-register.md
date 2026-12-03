@@ -1,5 +1,7 @@
 # Decision register: commercial and operational decisions (2 December 2026)
 
+> **Note added 3 December 2026 (not an amendment):** a revised model has been proposed (third-party milestone escrow, funded before work) in `14`–`19`, with an unsigned decision package `18-founder-decision-brief-dr002-proposed-2026-12-03.md`. DR-002 decision 3 would supersede item 4 (it adds escrow charges); decision 10 would amend item 16. Nothing here changes unless the founder signs DR-002.
+
 These are open founder decisions. "Recommended provisional approach" is a recommendation, not a decision.
 
 **Blocks Stage 5:**

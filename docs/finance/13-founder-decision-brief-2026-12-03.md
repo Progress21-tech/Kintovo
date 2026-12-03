@@ -1,5 +1,7 @@
 # Founder decision brief: the remaining Stage 4 decisions (3 December 2026)
 
+> **Note added 3 December 2026 (not an amendment):** a revised model has been proposed (third-party milestone escrow, funded before work) in `14`–`19`, with an unsigned decision package `18-founder-decision-brief-dr002-proposed-2026-12-03.md`. The recommendations in this brief stay valid, except decision 16, which DR-002 decision 10 would amend. `18` §2 maps each one. Nothing here changes unless the founder signs DR-002.
+
 **What this is:** a summary to help the founder decide. Each section ends with an approval block for that decision alone.
 - **Nothing here is decided.** A "recommendation" is advice. A decision exists only when the founder fills in its approval block, and it is then recorded as DR-002 in `10-founder-decisions-*.md` and `11-decision-register.md`.
 - No code, payment settings, provider configuration or existing decision (DR-001: A, B, C) was changed in preparing this brief. No provider or counsel was contacted.
