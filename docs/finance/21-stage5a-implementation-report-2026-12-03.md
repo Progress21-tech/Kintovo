@@ -7,7 +7,7 @@
 - no subscriptions and no creator campaign payments;
 - no commission rate and no review-window duration.
 
-**Branch:** `stage5a-financial-foundation`. Not merged, not deployed.
+**Branch:** `stage5a-financial-foundation`, merged into `main` by the founder on 3 December 2026 (pull request #3, eb1afc3) and deployed. See §5.
 
 ## 1. What was built
 
@@ -107,6 +107,14 @@ Run locally on 3 December 2026 against the local development database (the PGlit
 | Network calls during the finance tests | 0 (`fetch` stubbed to fail) |
 | Production `/api/health` and `/api/health/jobs` | 200; jobs `ok` (production unchanged: this branch is not deployed) |
 
-**Backup and restore drill with the new tables: not yet run.** This machine has no `pg_dump`, Docker or PostgreSQL. The production drills (`restore-drill.yml`, `restore-drill-branch.yml`) read production, which won't have these tables until the branch is merged and migrated. Two ways to cover it:
-1. **Before merging:** open a pull request. CI then runs the backup-and-restore rehearsal against a throwaway database that includes the new tables.
-2. **After an authorised merge** and the production migration: run **Restore drill (database backup)** and record it in `docs/restore-tests.md` (a Stage 5 test requirement).
+**Merged and deployed, 3 December 2026:** the founder merged pull request #3 into `main` (eb1afc3). Checks after the merge:
+
+| Check | Result |
+|---|---|
+| Production migration (Apply database migrations to Neon, run 47036190196) | Success |
+| Production `/api/health` | 200; `database: ok`, `schema: current` |
+| Production `/api/health/jobs` | 200; notifications and outbox `ok` |
+| CI on `main` (run [47036190222](https://github.com/Progress21-tech/Kintovo/actions/runs/47036190222)) | All steps passed, including the backup-and-restore rehearsal on a test database with the new tables |
+| **Production restore drill** (Restore drill (database backup), run [47037041300](https://github.com/Progress21-tech/Kintovo/actions/runs/47037041300)) | **PASS**: the full backup of production, including the new financial tables, restored and verified (`docs/restore-tests.md`) |
+
+**The 5A exit criteria in `19` are met:** all tests pass, the restore drill was re-run after the money tables exist, and no real provider is called. No `PlatformSetting` finance key is set in production. **Stage 5B is not started.** It waits for the founder's review and acceptance of 5A, and for its own gates in `19`.
