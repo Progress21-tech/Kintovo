@@ -1,6 +1,8 @@
 # DR-002 (proposed): revised financial model, founder decision brief (3 December 2026)
 
-**Status: PROPOSED. Nothing in this document is approved.**
+**Status: APPROVED (3 December 2026).** The founder approved option A in all 15 decisions below, explicitly in the conversation; the formal record is `20-dr002-founder-decisions-2026-12-03.md`. The text below is kept as proposed, with each approval block completed.
+
+~~**Status: PROPOSED. Nothing in this document is approved.**~~
 - A decision exists only when the founder ticks an option and signs and dates its block.
 - Signing this brief **doesn't authorise real payment processing.** Live payments need the Stage 5D gates in `19-stage5-revised-plan-2026-12-03.md`: written provider approval, counsel's advice, tests, reconciliation, a security review, and a separate founder approval.
 
@@ -56,12 +58,12 @@
 - **Blocks:** the Stage 5C escrow integration and the payment-flow design in 5B. Not 5A.
 
 > **Founder decision 1**
-> - [ ] A. Fund each milestone before work
+> - [x] A. Fund each milestone before work
 > - [ ] B. Deposit only
 > - [ ] C. Keep pay-after-approval (DR-001 A)
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 2: adopt third-party milestone escrow as the preferred model?
 
@@ -81,12 +83,12 @@
 - **Blocks:** Stage 5C and live escrow.
 
 > **Founder decision 2**
-> - [ ] A. Preferred, conditional on due diligence
+> - [x] A. Preferred, conditional on due diligence
 > - [ ] B. Adopt now with: ________
 > - [ ] C. Don't adopt
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 3: who bears payment and escrow charges? (supersedes register item 4)
 
@@ -104,12 +106,12 @@
 - **Blocks:** live payments; invoice design in 5B.
 
 > **Founder decision 3**
-> - [ ] A. The business bears the disclosed charges
+> - [x] A. The business bears the disclosed charges
 > - [ ] B. Kintovo absorbs: ________
 > - [ ] C. Seek integrated pricing
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 4: does every user need a dedicated NGN financial account at launch?
 
@@ -126,12 +128,12 @@
 - **Blocks:** nothing in 5A; product scope for 5B.
 
 > **Founder decision 4**
-> - [ ] A. No dedicated accounts at launch
+> - [x] A. No dedicated accounts at launch
 > - [ ] B. Businesses only, into escrow
 > - [ ] C. All users
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 5: defer USD, GBP and EUR receiving accounts?
 
@@ -147,11 +149,11 @@
 - **Blocks:** nothing in 5A.
 
 > **Founder decision 5**
-> - [ ] A. Defer; NGN-only pilot
+> - [x] A. Defer; NGN-only pilot
 > - [ ] B. Offer at launch: ________
 > - [ ] Defer the decision. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 6: exclude spendable multi-currency balances from the first release?
 
@@ -167,11 +169,11 @@
 - **Blocks:** none.
 
 > **Founder decision 6**
-> - [ ] A. Exclude
+> - [x] A. Exclude
 > - [ ] B. Include via: ________
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 7: KYC/KYB activation requirements
 
@@ -188,11 +190,11 @@
 - **Blocks:** the KYC integration boundary in 5A (status model only); provider verification in 5B.
 
 > **Founder decision 7**
-> - [ ] A. Staged activation
+> - [x] A. Staged activation
 > - [ ] B. Full KYC at sign-up
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 8: free-to-join launch model
 
@@ -208,11 +210,11 @@
 - **Blocks:** none.
 
 > **Founder decision 8**
-> - [ ] A. Free to join
+> - [x] A. Free to join
 > - [ ] B. Subscription: ________
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 9: defer subscriptions
 
@@ -228,11 +230,11 @@
 - **Blocks:** none.
 
 > **Founder decision 9**
-> - [ ] A. Defer, with conditions
+> - [x] A. Defer, with conditions
 > - [ ] B. Launch optional business subscriptions
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 10: creator campaign payment scope (amends brief `13` decision 16)
 
@@ -249,12 +251,12 @@
 - **Blocks:** campaign payments only.
 
 > **Founder decision 10**
-> - [ ] A. Milestones first
+> - [x] A. Milestones first
 > - [ ] B. Fixed fee escrowed, bonuses weekly
 > - [ ] C. Prefunded budget
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 11: commission-rate research process
 
@@ -270,11 +272,11 @@
 - **Blocks:** live payments only.
 
 > **Founder decision 11**
-> - [ ] A. Research first (target date: ________)
+> - [x] A. Research first. No rate selected (DR-003 later).
 > - [ ] B. Provisional rate: ______%
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 12 (discovered): Kintovo must not decide escrow disputes
 
@@ -290,11 +292,11 @@
 - **Blocks:** escrow provider selection (5C).
 
 > **Founder decision 12**
-> - [ ] A. Independent decision required
+> - [x] A. Independent decision required
 > - [ ] B. Kintovo may decide, subject to counsel
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 13 (discovered): refunds and releases go to bank accounts, not provider wallets
 
@@ -310,11 +312,11 @@
 - **Blocks:** provider selection.
 
 > **Founder decision 13**
-> - [ ] A. Required
+> - [x] A. Required
 > - [ ] B. Accept with auto-withdrawal
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 14 (discovered): release when the business is silent
 
@@ -331,12 +333,12 @@
 - **Blocks:** escrow terms and 5C.
 
 > **Founder decision 14**
-> - [ ] A. Auto-release after ____ days
+> - [x] A. Auto-release after a review window. **Duration not selected**: set only after counsel and the provider confirm the terms.
 > - [ ] B. Professional claims after ____ days
 > - [ ] C. No timeout
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ### Decision 15 (discovered): when Kintovo's fee is earned
 
@@ -352,11 +354,11 @@
 - **Blocks:** ledger design in 5A (the mock flow can use A).
 
 > **Founder decision 15**
-> - [ ] A. Earned on release
+> - [x] A. Earned on release
 > - [ ] B. Earned on funding
 > - [ ] Defer. Reason: ________
 >
-> Signed: ________ Date: ________
+> Approved: by the founder, explicitly in the Claude Code conversation (no handwritten signature) · Date: 3 December 2026 · Record: `20-dr002-founder-decisions-2026-12-03.md`
 
 ## 4. Additional questions for counsel (on top of 06 §3)
 

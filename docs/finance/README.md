@@ -24,6 +24,7 @@ Prepared 2 December 2026. Architecture, provider research, compliance due dilige
 | | [17-commercial-economics-2026-12-03.md](17-commercial-economics-2026-12-03.md) | Fee simulations at hypothetical 5%, 8% and 10%; who bears charges; minimum fee; subscriptions |
 | DR-002 (proposed) | [18-founder-decision-brief-dr002-proposed-2026-12-03.md](18-founder-decision-brief-dr002-proposed-2026-12-03.md) | 15 decisions with approval blocks; mapping to DR-001 and brief 13. **Nothing approved.** |
 | | [19-stage5-revised-plan-2026-12-03.md](19-stage5-revised-plan-2026-12-03.md) | Stage 5A–5D with gates (replaces `09` §3 only if approved) |
+| DR-002 | [20-dr002-founder-decisions-2026-12-03.md](20-dr002-founder-decisions-2026-12-03.md) | **Approved 3 Dec 2026** (in conversation): option A in all 15 decisions; supporting rules from `13`; amends DR-001 A's trigger; authorises Stage 5A only |
 
 ## Key findings
 

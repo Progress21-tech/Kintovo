@@ -1,5 +1,7 @@
 # Stage 5, revised plan: 5A to 5D (proposed, 3 December 2026)
 
+**Update, 3 December 2026:** DR-002 is approved (`20`), and the founder authorised **Stage 5A only**. 5B–5D keep their gates.
+
 **Status:** a plan, not started. It replaces the phase order in `09-stage5-implementation-plan.md` §3 **only if the founder approves it**. Until then, `09` stands as written.
 
 **Signing DR-002 (`18`) or this plan doesn't authorise real payments.** Only Stage 5D can, and only after every gate listed there.
