@@ -299,6 +299,7 @@ model User {
   uploadSessions UploadSession[] @relation("UploadSessionOwner")
   receivedFundings MilestoneFunding[] @relation("FundingRecipient")
   financialVerifications FinancialVerification[] @relation("VerificationSubject")
+  payoutAccounts         PayoutAccount[]
 }
 
 model Organisation {
@@ -1552,6 +1553,7 @@ model MilestoneFunding {
   organisation          Organisation  @relation(fields: [organisationId], references: [id], onDelete: Restrict)
   recipient             User          @relation("FundingRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
   events                MilestoneFundingEvent[]
+  paymentAttempts       PaymentAttempt[]
   @@unique([provider, providerReference])
   @@index([status, statusChangedAt])
   @@index([organisationId])
@@ -1632,6 +1634,11 @@ model FinancialVerification {
   expiresAt             DateTime?
   bankAccountVerifiedAt DateTime?
   bankAccountReference  String?
+  /// Where the verification result came from. SANDBOX results never grant permissions in production.
+  environment           ProviderEnvironment?
+  /// What was verified, e.g. "ID", "ID+LIVENESS", "CAC". Not a document or an identity number.
+  level                 String?
+  attempts              Int                         @default(0)
   reviewedById          String?
   createdAt             DateTime                    @default(now())
   updatedAt             DateTime                    @updatedAt
@@ -1640,4 +1647,179 @@ model FinancialVerification {
   @@unique([userId, kind])
   @@unique([organisationId, kind])
   @@index([status])
+  checks                FinancialVerificationCheck[]
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stage 5B (sandbox only): Paystack collections for the pay-after-approval model, Prembly
+// KYC/KYB checks, payout accounts and provider call audit. Nothing here holds identity documents,
+// identity numbers, card data or full bank account numbers.
+// ---------------------------------------------------------------------------------------------
+
+enum ProviderEnvironment {
+  SANDBOX
+  LIVE
+}
+
+enum PaymentAttemptStatus {
+  CREATED
+  INITIALIZED
+  PENDING
+  SUCCEEDED
+  FAILED
+  ABANDONED
+  REVERSED
+  AMOUNT_MISMATCH
+}
+
+enum PaymentRefundStatus {
+  REQUESTED
+  UNCERTAIN
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+  NEEDS_ATTENTION
+}
+
+enum PayoutAccountStatus {
+  PENDING
+  ACTIVE
+  REQUIRES_REVIEW
+  DISABLED
+}
+
+enum VerificationCheckType {
+  BVN
+  NIN
+  FACE_LIVENESS
+  CAC
+  BANK_ACCOUNT
+  AML_SCREENING
+  MANUAL_REVIEW
+}
+
+enum VerificationCheckOutcome {
+  PASSED
+  FAILED
+  NOT_FOUND
+  INVALID_INPUT
+  REVIEW
+  PENDING
+  UNAVAILABLE
+  RATE_LIMITED
+  INSUFFICIENT_BALANCE
+  BLOCKED
+}
+
+/// One attempt to collect a pay-after-approval milestone through an ordinary payment processor.
+/// Never used for escrow: escrow fundings are refused before an attempt is created.
+model PaymentAttempt {
+  id                     String               @id @default(cuid())
+  fundingId              String
+  provider               String
+  environment            ProviderEnvironment
+  reference              String               @unique
+  status                 PaymentAttemptStatus @default(CREATED)
+  assetCode              String
+  amountMinor            BigInt
+  /// The part the professional's subaccount receives (always the milestone amount).
+  recipientMinor         BigInt
+  /// Flat amount the platform keeps from the split (fee + VAT + disclosed charges).
+  platformShareMinor     BigInt
+  subaccountCode         String?
+  authorizationUrl       String?
+  providerTransactionId  String?
+  providerFeesMinor      BigInt?
+  paidAt                 DateTime?
+  failureReason          String?
+  createdById            String?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+  funding                MilestoneFunding     @relation(fields: [fundingId], references: [id], onDelete: Restrict)
+  refunds                PaymentRefund[]
+  @@index([fundingId])
+  @@index([status, updatedAt])
+}
+
+model PaymentRefund {
+  id               String              @id @default(cuid())
+  attemptId        String
+  idempotencyKey   String              @unique
+  assetCode        String
+  amountMinor      BigInt
+  status           PaymentRefundStatus @default(REQUESTED)
+  providerRefundId String?             @unique
+  reason           String?
+  requestedById    String?
+  failureReason    String?
+  processedAt      DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  attempt          PaymentAttempt      @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  @@index([attemptId])
+  @@index([status, updatedAt])
+}
+
+/// A professional's settlement destination at a payment provider. Stores the bank code, the last
+/// four digits and the name the bank returned, never the full account number.
+model PayoutAccount {
+  id             String              @id @default(cuid())
+  userId         String
+  provider       String
+  environment    ProviderEnvironment
+  bankCode       String
+  accountLast4   String
+  accountName    String
+  nameMatched    Boolean
+  subaccountCode String?
+  status         PayoutAccountStatus @default(PENDING)
+  verifiedAt     DateTime?
+  disabledAt     DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([provider, subaccountCode])
+  @@index([userId, status])
+}
+
+/// History of each check behind a financial verification (and each manual review decision).
+/// `requestKey` is an HMAC of the input, so a repeated request is detected without storing it.
+model FinancialVerificationCheck {
+  id                String                   @id @default(cuid())
+  verificationId    String
+  checkType         VerificationCheckType
+  provider          String
+  environment       ProviderEnvironment?
+  requestKey        String?                  @unique
+  providerReference String?
+  outcome           VerificationCheckOutcome
+  reasonCode        String?
+  riskLevel         String?
+  confidence        Int?
+  reviewedById      String?
+  note              String?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+  verification      FinancialVerification    @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  @@index([verificationId, createdAt])
+}
+
+/// Audit of every call to an external provider: no request or response bodies, no secrets, no
+/// personal data (paths are recorded without query strings).
+model ProviderCallLog {
+  id          String              @id @default(cuid())
+  provider    String
+  environment ProviderEnvironment
+  operation   String
+  method      String
+  path        String
+  reference   String?
+  httpStatus  Int?
+  outcome     String
+  errorCode   String?
+  durationMs  Int
+  createdAt   DateTime            @default(now())
+  @@index([provider, createdAt])
+  @@index([reference])
 }

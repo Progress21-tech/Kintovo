@@ -105,7 +105,7 @@ function entriesFor(funding: Funding, to: FundingStatus, patch: MoveInfo["patch"
 }
 
 /** The one place a funding changes state. */
-async function move(tx: Tx, funding: Funding, to: FundingStatus, info: MoveInfo): Promise<Funding> {
+export async function move(tx: Tx, funding: Funding, to: FundingStatus, info: MoveInfo): Promise<Funding> {
   assertTransition(funding.model, funding.status, to);
   const at = info.at ?? new Date();
   const updated = await tx.milestoneFunding.updateMany({ where: { id: funding.id, version: funding.version, status: funding.status }, data: { ...info.patch, status: to, version: { increment: 1 }, statusChangedAt: at } });

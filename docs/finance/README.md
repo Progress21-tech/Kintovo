@@ -28,6 +28,7 @@ Prepared 2 December 2026. Architecture, provider research, compliance due dilige
 | Stage 5A | [21-stage5a-implementation-report-2026-12-03.md](21-stage5a-implementation-report-2026-12-03.md) | Financial foundation built (provider-independent; mock provider only; no money moves): registry, exact money, fee snapshots, funding state machine, ledger, KYC statuses, webhooks, reconciliation |
 | Stage 5B | [22-stage5b-provider-qualification-2026-12-03.md](22-stage5b-provider-qualification-2026-12-03.md) | 5A verified (two defects fixed); Payluk, Payscrow and EscrowPay re-researched against 12 points; **no provider qualifies; none recommended**; stopped before sandbox integration |
 | | [23-provider-questionnaires-2026-12-03.md](23-provider-questionnaires-2026-12-03.md) | Ready-to-send written questionnaires (common + per provider). **Not sent.** |
+| Stage 5B (sandbox) | [24-stage5b-paystack-prembly-sandbox-2026-12-03.md](24-stage5b-paystack-prembly-sandbox-2026-12-03.md) | Paystack (pay-after-approval collections, never escrow) and Prembly (KYC/KYB) sandbox integrations; fake-server tests only; provider questions; production gaps. **Nothing live.** |
 
 ## Key findings
 

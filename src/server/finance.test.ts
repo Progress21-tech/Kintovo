@@ -199,3 +199,41 @@ describe("no live provider in Stage 5A", () => {
     assert.equal(new MockEscrowProvider("").verifyWebhook(body, headers(mock.signWebhook(body, ts)), now), false, "no secret configured");
   });
 });
+
+describe("Stage 5B sandbox helpers (pure)", () => {
+  test("name matching: order and case don't matter; one shared word is not enough", async () => {
+    const { namesMatch, companyNamesMatch } = await import("./finance/names");
+    assert.equal(namesMatch("Ada Lovelace Okafor", "OKAFOR ADA LOVELACE"), true);
+    assert.equal(namesMatch("Ada Okafor", "ADA BELLO"), false);
+    assert.equal(namesMatch("Ìfẹ́ Adé", "IFE ADE"), true, "accents ignored");
+    assert.equal(namesMatch("", "ADA"), false);
+    assert.equal(companyNamesMatch("Brightworks Studio Ltd", "BRIGHTWORKS STUDIO LIMITED"), true);
+    assert.equal(companyNamesMatch("Brightworks Studio", "BRIGHTWORKS LIMITED"), false);
+  });
+
+  test("Prembly response codes map to safe outcomes", async () => {
+    const { outcomeForCode } = await import("./finance/prembly");
+    assert.equal(outcomeForCode("00").outcome, "PASSED");
+    assert.equal(outcomeForCode("01").outcome, "NOT_FOUND");
+    assert.equal(outcomeForCode("02").outcome, "UNAVAILABLE");
+    assert.equal(outcomeForCode("04").outcome, "INSUFFICIENT_BALANCE");
+    assert.equal(outcomeForCode("07").outcome, "BLOCKED");
+    assert.equal(outcomeForCode("08").outcome, "REVIEW", "duplicate-prevention answers are never auto-approved");
+    assert.equal(outcomeForCode("42").outcome, "REVIEW", "unknown codes fail safe");
+  });
+
+  test("Paystack webhook signature: exact HMAC-SHA512 of the raw body only", async () => {
+    const { createHmac } = await import("node:crypto");
+    const { PaystackSandbox } = await import("./finance/paystack");
+    const client = new PaystackSandbox({ PAYSTACK_SANDBOX_ENABLED: "true", PAYSTACK_SECRET_KEY: "sk_test_pure" } as unknown as NodeJS.ProcessEnv);
+    const body = JSON.stringify({ event: "charge.success", data: { reference: "KNTV-PAY-x-1" } });
+    const sig = createHmac("sha512", "sk_test_pure").update(body).digest("hex");
+    assert.equal(client.verifyWebhook(body, new Headers({ "x-paystack-signature": sig })), true);
+    assert.equal(client.verifyWebhook(body + " ", new Headers({ "x-paystack-signature": sig })), false, "tampered body");
+    assert.equal(client.verifyWebhook(body, new Headers()), false, "missing");
+    assert.throws(() => new PaystackSandbox({ PAYSTACK_SANDBOX_ENABLED: "true", PAYSTACK_SECRET_KEY: "sk_live_x" } as unknown as NodeJS.ProcessEnv), /LIVE key/);
+    const parsed = client.parseWebhook(body);
+    assert.equal(parsed.kind, "charge");
+    assert.equal(parsed.transactionReference, "KNTV-PAY-x-1");
+  });
+});

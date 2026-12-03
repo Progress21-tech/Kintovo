@@ -5,6 +5,7 @@ import { transferApprovedMilestoneCompensation } from "@/server/paga-compensatio
 import { startPagaBankTransfer } from "@/server/paga-payouts";
 import { topUpPagaSubsidiaryAccount } from "@/server/paga";
 import "@/server/finance/escrow-outbox";
+import "@/server/finance/collections-outbox";
 
 /**
  * Outbox handlers for Paga side effects. Each one re-reads current state, does nothing if the
