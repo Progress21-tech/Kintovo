@@ -117,4 +117,6 @@ Run locally on 3 December 2026 against the local development database (the PGlit
 | CI on `main` (run [47036190222](https://github.com/Progress21-tech/Kintovo/actions/runs/47036190222)) | All steps passed, including the backup-and-restore rehearsal on a test database with the new tables |
 | **Production restore drill** (Restore drill (database backup), run [47037041300](https://github.com/Progress21-tech/Kintovo/actions/runs/47037041300)) | **PASS**: the full backup of production, including the new financial tables, restored and verified (`docs/restore-tests.md`) |
 
-**The 5A exit criteria in `19` are met:** all tests pass, the restore drill was re-run after the money tables exist, and no real provider is called. No `PlatformSetting` finance key is set in production. **Stage 5B is not started.** It waits for the founder's review and acceptance of 5A, and for its own gates in `19`.
+**The 5A exit criteria in `19` are met:** all tests pass, the restore drill was re-run after the money tables exist, and no real provider is called. No `PlatformSetting` finance key is set in production. **Accepted, 3 December 2026:** the founder reviewed Stage 5A and accepted it, explicitly in the Claude Code conversation (no handwritten signature).
+
+**Stage 5B is not started.** Acceptance of 5A removes that precondition, but 5B still needs its own gates in `19` (written provider answers to `16` §5, provider selection, the provider's KYC confirmation, counsel) and the founder's authorisation to start.
