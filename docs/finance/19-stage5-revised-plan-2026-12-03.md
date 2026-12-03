@@ -5,7 +5,7 @@
 | Stage | Status |
 |---|---|
 | **5A** | **Complete.** Authorised by the founder with DR-002 (`20`), built to this plan, merged into `main` (pull request #3, eb1afc3) and deployed. The exit criteria below are met; the production restore drill passed (run 47037041300). Report: `21`. **Reviewed and accepted by the founder on 3 December 2026** (given explicitly in the Claude Code conversation; no handwritten signature). |
-| **5B** | Not started. 5A is accepted; 5B still needs its own gates below (written provider answers, provider selection, provider KYC confirmation, counsel) and the founder's authorisation to start. |
+| **5B** | **In progress** (authorised by the founder on 3 December 2026). Phases 1–3 done (`22`): 5A verified and two defects fixed; providers re-researched; **no provider qualifies, none recommended**. Waiting on written provider answers (`23`, not yet sent), counsel, and a separate founder approval of any provider before the sandbox integration (Phase 4). |
 | **5C** | Not started. Gates below. |
 | **5D** | Not started. Gates below, including a separate founder approval for live payments. |
 

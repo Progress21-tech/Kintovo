@@ -142,6 +142,7 @@ export type SyncOutcome = "NO_REFERENCE" | "UNCHANGED" | "ADVANCED" | "MISMATCH"
 function targetFor(local: FundingStatus, reported: ProviderFundingStatus["state"]): FundingStatus | null {
   switch (reported) {
     case "PENDING": return null;
+    case "PROCESSING": return null;
     case "FUNDED": return ["FUNDING_REQUESTED", "FUNDING_FAILED"].includes(local) ? "FUNDED_IN_ESCROW" : null;
     case "FAILED": return local === "FUNDING_REQUESTED" ? "FUNDING_FAILED" : null;
     case "RELEASED": return "RELEASED";
@@ -161,7 +162,7 @@ export async function syncFunding(fundingId: string, options: { providerEventId?
   if (!before.providerReference) return { outcome: "NO_REFERENCE", status: before.status };
   const reported = await getEscrowProvider(before.provider).getStatus(before.providerReference);
   const expectedHeld = heldMinor(before);
-  const movedMoney = reported.state !== "PENDING" && reported.state !== "FAILED";
+  const movedMoney = reported.state !== "PENDING" && reported.state !== "FAILED"; // PROCESSING still holds the secured money
   const mismatch = reported.assetCode !== before.assetCode
     || (movedMoney && reported.securedMinor !== expectedHeld)
     || (["RELEASED", "REFUNDED", "SPLIT"].includes(reported.state) && reported.releasedMinor + reported.refundedMinor !== before.milestoneAmountMinor);
