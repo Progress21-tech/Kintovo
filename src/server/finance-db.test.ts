@@ -361,6 +361,13 @@ describe("Stage 5A financial foundation (database)", { skip: !enabled && "DATABA
     await provider.release(ref2, key);
     await provider.release(ref2, key); // a retry with the same key: no second instruction, no error
     await assert.rejects(provider.release(ref2, `${key}:other`), /cannot release/, "a different key is a new instruction and is refused");
+    const third0 = await fundAndConfirm(10000);
+    const ref3 = third0.funding.providerReference!;
+    provider.simulateProcessing(ref3);
+    await assert.rejects(provider.release(ref3, "retry-key"), /cannot release/, "refused while not funded");
+    provider.simulatePayment(ref3, held(third0.funding));
+    await provider.release(ref3, "retry-key"); // a rejected attempt did not use up the key
+    assert.equal((await provider.getStatus(ref3)).state, "RELEASED");
     const synced = await funding.syncFunding(second.funding.id);
     assert.equal(synced.status, "RELEASED");
     const ledger = await postingsBy(second.funding.id);

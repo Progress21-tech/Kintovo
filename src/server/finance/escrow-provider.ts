@@ -92,12 +92,14 @@ export class MockEscrowProvider implements EscrowProviderAdapter {
     return { providerReference };
   }
   async getStatus(ref: string) { this.guard(); return { ...this.get(ref).status }; }
-  /** True when this idempotency key was already applied to the record (the instruction is then a no-op). */
+  /**
+   * True when this idempotency key was already applied to the record (the instruction is then a
+   * no-op). A key is recorded only when its instruction is applied (`applied`), so a rejected
+   * instruction does not use up the key.
+   */
   private seen(record: MockRecord, key: string) {
     if (!key) throw new ProviderRequestError("Mock provider: an idempotency key is required.");
-    if (record.keys.has(key)) return true;
-    record.keys.add(key);
-    return false;
+    return record.keys.has(key);
   }
   async release(ref: string, key: string) {
     this.guard();
@@ -105,6 +107,7 @@ export class MockEscrowProvider implements EscrowProviderAdapter {
     if (this.seen(record, key)) return;
     if (record.status.state !== "FUNDED") throw new ProviderRequestError(`Mock provider: cannot release from ${record.status.state}.`);
     record.status = { ...record.status, state: "RELEASED", releasedMinor: record.milestoneMinor };
+    record.keys.add(key);
   }
   async refund(ref: string, key: string) {
     this.guard();
@@ -112,6 +115,7 @@ export class MockEscrowProvider implements EscrowProviderAdapter {
     if (this.seen(record, key)) return;
     if (record.status.state !== "FUNDED") throw new ProviderRequestError(`Mock provider: cannot refund from ${record.status.state}.`);
     record.status = { ...record.status, state: "REFUNDED", refundedMinor: record.milestoneMinor };
+    record.keys.add(key);
   }
   async split(ref: string, releaseMinor: bigint, key: string) {
     this.guard();
@@ -120,8 +124,9 @@ export class MockEscrowProvider implements EscrowProviderAdapter {
     if (record.status.state !== "FUNDED") throw new ProviderRequestError(`Mock provider: cannot split from ${record.status.state}.`);
     if (releaseMinor < BigInt(0) || releaseMinor > record.milestoneMinor) throw new ProviderRequestError("Mock provider: split amount out of range.");
     record.status = { ...record.status, state: "SPLIT", releasedMinor: releaseMinor, refundedMinor: record.milestoneMinor - releaseMinor };
+    record.keys.add(key);
   }
-  async openDispute(ref: string, key: string) { this.guard(); const record = this.get(ref); if (!this.seen(record, key)) record.disputes += 1; }
+  async openDispute(ref: string, key: string) { this.guard(); const record = this.get(ref); if (this.seen(record, key)) return; record.disputes += 1; record.keys.add(key); }
 
   // --- Test helpers (simulate the outside world) ---
   /** The business paid; the provider secured `securedMinor` (pass a different amount to simulate a mismatch). */

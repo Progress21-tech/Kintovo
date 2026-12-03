@@ -33,12 +33,12 @@
 
 | # | Defect | Risk with a real provider | Fix |
 |---|---|---|---|
-| 1 | Release, refund, split and dispute instructions carried **no idempotency key**, and the adapter had **no "in progress" provider state** | Real providers process releases asynchronously. A retried outbox job could see the funding still "funded" and send a **second release or refund instruction** | Every instruction now carries Kintovo's idempotency key (`escrow.release:<fundingId>` etc.). The adapter contract requires a repeated key to be a no-op. A new provider state, `PROCESSING`, is never treated as completed, and keeps the secured amount visible. |
+| 1 | Release, refund, split and dispute instructions carried **no idempotency key**, and the adapter had **no "in progress" provider state** | Real providers process releases asynchronously. A retried outbox job could see the funding still "funded" and send a **second release or refund instruction** | Every instruction now carries Kintovo's idempotency key (`escrow.release:<fundingId>` etc.). The adapter contract requires a repeated key to be a no-op, and a key is recorded only once its instruction is applied, so a rejected attempt does not use it up. A new provider state, `PROCESSING`, is never treated as completed, and keeps the secured amount visible. |
 | 2 | A webhook whose first processing **failed** was acknowledged as a duplicate when the provider redelivered it, and so was never processed. The retry sweep skipped events left `RECEIVED` by a crash, and **one error stopped the whole sweep**. | A provider's retries would be wasted. A funding could stay in the wrong state until someone noticed. | A redelivery of an unprocessed event is processed again; only a successfully processed event is acknowledged as a duplicate. The sweep also picks up events stuck in `RECEIVED` for over 5 minutes, and handles each event independently. |
 
 **Files:** `src/server/finance/escrow-provider.ts`, `escrow-outbox.ts`, `funding.ts` (one line), `provider-events.ts`.
 **Tests:** three new database tests in `src/server/finance-db.test.ts`:
-- a repeated instruction key is a no-op;
+- a repeated instruction key is a no-op, and a rejected attempt keeps its key;
 - `PROCESSING` is never taken as released, and no revenue is recognised while processing;
 - a dispute notice reaches the provider once;
 - a failed-then-redelivered webhook is processed, then acknowledged as a duplicate;
@@ -191,7 +191,17 @@ Mandatory requirements from the Stage 5B brief, mapped to DR-002 (`20`):
 3. If a candidate then meets every mandatory requirement, it comes back as a **provider selection brief for separate founder approval**. Phase 4 starts only after that approval.
 4. If no candidate qualifies, DR-002 decision 1's **documented fallback** applies (an escrowed deposit, or pay-after-approval with mitigations; `15` §2.4). Stage 5A already supports the pay-after-approval model, and it would still need a processor chosen through the same kind of qualification.
 
-## 6. Outstanding provider questions
+## 6. Outstanding provider questions and response tracker
+
+**Founder decision, 3 December 2026:** send the questionnaires in this order: Payscrow, then EscrowPay, then Payluk only if its formal position is needed on record. The final packages are in `23` §3–§5. Responses are assessed under `23` §6: **a response that doesn't satisfy a mandatory DR-002 requirement remains a qualification failure.**
+
+| Provider | Package | Sent | Reply | Assessment (`23` §6) | Qualification |
+|---|---|---|---|---|---|
+| Payscrow | `23` §3 | Not sent | — | — | **Not qualified** (unresolved: custody and authority, refunds, release-code flow, per-milestone funding and fee allocation) |
+| EscrowPay | `23` §4 | Not sent (contact channel not yet confirmed) | — | — | **Not qualified** (no official evidence) |
+| Payluk | `23` §5 | Not sent (conditional) | — | — | **Fails** on its own documentation (five mandatory requirements) |
+
+**No provider has been contacted, and no written answer has been received.** Update this table, `22` §3 and §4 when answers arrive (`23` §7).
 
 See `23`. In summary: authorisation and custody for all three; plus, per provider:
 - **Payluk:** disputes, wallets, refunds, the fee cap and idempotency;
