@@ -1,14 +1,21 @@
-# Stage 5, revised plan: 5A to 5D (proposed, 3 December 2026)
+# Stage 5, revised plan: 5A to 5D (3 December 2026)
 
-**Update, 3 December 2026:** DR-002 is approved (`20`), and the founder authorised **Stage 5A only**. 5B–5D keep their gates.
+**Status (updated 3 December 2026):**
 
-**Status:** a plan, not started. It replaces the phase order in `09-stage5-implementation-plan.md` §3 **only if the founder approves it**. Until then, `09` stands as written.
+| Stage | Status |
+|---|---|
+| **5A** | **Complete.** Authorised by the founder with DR-002 (`20`), built to this plan, merged into `main` (pull request #3, eb1afc3) and deployed. The exit criteria below are met; the production restore drill passed (run 47037041300). Report: `21`. Awaiting the founder's review and acceptance. |
+| **5B** | Not started. Needs the founder's acceptance of 5A, then its own gates below. |
+| **5C** | Not started. Gates below. |
+| **5D** | Not started. Gates below, including a separate founder approval for live payments. |
+
+The founder authorised 5A from this plan, so this plan's order is followed in place of `09-stage5-implementation-plan.md` §3. That doesn't authorise 5B, 5C or 5D: each needs its own authorisation once its gates are met.
 
 **Signing DR-002 (`18`) or this plan doesn't authorise real payments.** Only Stage 5D can, and only after every gate listed there.
 
 ## Stage 5A: financial foundation (no unapproved arrangement assumed)
 
-Safe to build once the founder approves 5A. It doesn't depend on choosing escrow vs pay-after-approval, a provider, a currency beyond NGN, or a commission rate.
+Authorised on 3 December 2026 and now complete (`21`). It doesn't depend on choosing escrow vs pay-after-approval, a provider, a currency beyond NGN, or a commission rate.
 
 | Work | Notes | Depends on |
 |---|---|---|
@@ -26,7 +33,7 @@ Safe to build once the founder approves 5A. It doesn't depend on choosing escrow
 | Audit logging | Every fee, rate, status and verification change | — |
 | **Mock provider** | A fake escrow and payment provider implementing the adapter, for end-to-end tests of both models | — |
 
-**5A exit:** all tests pass; the restore drill is re-run after the money tables exist; no real provider is called.
+**5A exit:** all tests pass; the restore drill is re-run after the money tables exist; no real provider is called. **Met on 3 December 2026:** 131/131 tests and CI green on `main` (run 47036190222); production restore drill passed after the migration (run 47037041300, `docs/restore-tests.md`); only the mock provider exists.
 
 ## Stage 5B: approved provider, Sandbox integration
 
