@@ -226,7 +226,7 @@ describe("Stage 5A financial foundation (database)", { skip: !enabled && "DATABA
     const created = await newFunding(100000);
     const requested = await funding.requestFunding(created.funding.id, owner);
     provider.simulatePayment(requested.providerReference!, held(requested));
-    await provider.release(requested.providerReference!); // provider released before Kintovo processed "funded"
+    await provider.release(requested.providerReference!, `${run}-ooo`); // provider released before Kintovo processed "funded"
     const late = await deliver("ooo-released", requested.providerReference!, "escrow.released");
     assert.equal(late.status, 200);
     const row = await db.milestoneFunding.findUniqueOrThrow({ where: { id: created.funding.id } });
@@ -341,6 +341,68 @@ describe("Stage 5A financial foundation (database)", { skip: !enabled && "DATABA
     const fake = `${run}-obligation`;
     await queueCompensation(db, fake);
     assert.equal(await db.outboxEvent.count({ where: { idempotencyKey: outboxKeys.compensation(fake) } }), 0);
+  });
+
+  test("5B pre-check: a repeated instruction key is a no-op, and PROCESSING is never taken as done", async () => {
+    await verifyAll();
+    const { funding: funded, milestone } = await fundAndConfirm(40000);
+    const ref = funded.providerReference!;
+    const approval = await db.$transaction((tx) => funding.onMilestoneApproved(tx, milestone.id, owner));
+    assert.equal(approval.outcome, "QUEUED");
+    provider.simulateProcessing(ref); // the provider accepted an earlier attempt and is still working on it
+    await processKey(approval.outboxKey!);
+    assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: funded.id } })).status, "RELEASE_REQUESTED", "not released while the provider is processing");
+    assert.equal((await postingsBy(funded.id)).by("PLATFORM_REVENUE"), n(0), "no revenue while processing");
+    assert.equal((await funding.syncFunding(funded.id)).outcome, "UNCHANGED");
+
+    const second = await fundAndConfirm(40000);
+    const ref2 = second.funding.providerReference!;
+    const key = `escrow.release:${second.funding.id}`;
+    await provider.release(ref2, key);
+    await provider.release(ref2, key); // a retry with the same key: no second instruction, no error
+    await assert.rejects(provider.release(ref2, `${key}:other`), /cannot release/, "a different key is a new instruction and is refused");
+    const synced = await funding.syncFunding(second.funding.id);
+    assert.equal(synced.status, "RELEASED");
+    const ledger = await postingsBy(second.funding.id);
+    assert.equal(ledger.by("PLATFORM_REVENUE"), -n(320000), "fee recognised once");
+    assert.equal(ledger.total, n(0));
+
+    const third = await fundAndConfirm(30000);
+    const dispute = await db.$transaction((tx) => funding.onMilestoneDisputed(tx, third.milestone.id, owner));
+    await processKey(dispute.outboxKey!);
+    await provider.openDispute(third.funding.providerReference!, dispute.outboxKey!); // a redelivered instruction
+    assert.equal(provider.disputeCount(third.funding.providerReference!), 1, "the provider is notified of the dispute once");
+  });
+
+  test("5B pre-check: a redelivered webhook whose first processing failed is processed, not dropped as a duplicate", async () => {
+    await verifyAll();
+    const created = await newFunding(60000);
+    const requested = await funding.requestFunding(created.funding.id, owner);
+    provider.simulatePayment(requested.providerReference!, held(requested));
+    provider.failNextRequests(1); // the status query fails during the first delivery
+    const first = await deliver("redeliver", requested.providerReference!);
+    assert.equal(first.outcome, "FAILED");
+    assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: created.funding.id } })).status, "FUNDING_REQUESTED");
+    const again = await deliver("redeliver", requested.providerReference!);
+    assert.equal(again.outcome, "PROCESSED", "the provider's retry is used");
+    assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: created.funding.id } })).status, "FUNDED_IN_ESCROW");
+    assert.equal((await deliver("redeliver", requested.providerReference!)).outcome, "DUPLICATE", "after success, a redelivery is only acknowledged");
+    assert.equal((await postingsBy(created.funding.id)).by("ESCROW_HELD"), held(requested), "held recorded once");
+  });
+
+  test("5B pre-check: an event stored but never finished (a crash) is picked up by the retry sweep", async () => {
+    await verifyAll();
+    const created = await newFunding(50000);
+    const requested = await funding.requestFunding(created.funding.id, owner);
+    provider.simulatePayment(requested.providerReference!, held(requested));
+    ids.refs.push(requested.providerReference!);
+    const stuck = await db.providerEvent.create({ data: { provider: "MOCK", eventId: `${run}-stuck`, eventType: "funding.updated", reference: requested.providerReference!, payloadHash: "x", receivedAt: new Date(Date.now() - 10 * 60 * 1000) } });
+    const fresh = await db.providerEvent.create({ data: { provider: "MOCK", eventId: `${run}-fresh`, eventType: "funding.updated", reference: requested.providerReference!, payloadHash: "y" } });
+    const { retryFailedProviderEvents } = await import("./finance/provider-events");
+    await retryFailedProviderEvents(500);
+    assert.equal((await db.providerEvent.findUniqueOrThrow({ where: { id: stuck.id } })).status, "PROCESSED");
+    assert.equal((await db.providerEvent.findUniqueOrThrow({ where: { id: fresh.id } })).status, "RECEIVED", "an event still being handled is left alone");
+    assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: created.funding.id } })).status, "FUNDED_IN_ESCROW");
   });
 
   test("nothing reached the network", () => {

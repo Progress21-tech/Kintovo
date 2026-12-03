@@ -8,7 +8,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * run in a production deployment, so no live request or money movement can happen from here.
  * A real adapter is Stage 5B/5C work and needs written provider approval and counsel (DR-002).
  */
-export type ProviderFundingState = "PENDING" | "FUNDED" | "FAILED" | "RELEASED" | "REFUNDED" | "SPLIT";
+/** PROCESSING: the provider accepted a release, refund or split instruction and has not finished it. */
+export type ProviderFundingState = "PENDING" | "FUNDED" | "PROCESSING" | "FAILED" | "RELEASED" | "REFUNDED" | "SPLIT";
 
 export type ProviderFundingStatus = {
   providerReference: string;
@@ -30,11 +31,16 @@ export interface EscrowProviderAdapter {
   readonly simulated: boolean;
   createFunding(input: CreateFundingInput): Promise<{ providerReference: string }>;
   getStatus(providerReference: string): Promise<ProviderFundingStatus>;
-  release(providerReference: string): Promise<void>;
-  refund(providerReference: string): Promise<void>;
-  split(providerReference: string, releaseMinor: bigint): Promise<void>;
+  /**
+   * Instructions carry Kintovo's idempotency key. An adapter must make a repeated key a no-op,
+   * using the provider's own idempotency support or, where the provider has none, by checking the
+   * provider's status and its own record of instructions already sent.
+   */
+  release(providerReference: string, idempotencyKey: string): Promise<void>;
+  refund(providerReference: string, idempotencyKey: string): Promise<void>;
+  split(providerReference: string, releaseMinor: bigint, idempotencyKey: string): Promise<void>;
   /** Tells the provider a dispute was opened. The provider (or an independent adjudicator) decides (DR-002 decision 12). */
-  openDispute(providerReference: string): Promise<void>;
+  openDispute(providerReference: string, idempotencyKey: string): Promise<void>;
   verifyWebhook(rawBody: string, headers: Headers, now?: Date): boolean;
   parseWebhook(rawBody: string): ParsedWebhook;
 }
@@ -53,7 +59,7 @@ export function isProductionDeployment(env: NodeJS.ProcessEnv = process.env) {
   return env.VERCEL_ENV === "production" || (env.NODE_ENV === "production" && env.KINTOVO_TEST_RUNTIME !== "1");
 }
 
-type MockRecord = { status: ProviderFundingStatus; milestoneMinor: bigint };
+type MockRecord = { status: ProviderFundingStatus; milestoneMinor: bigint; keys: Set<string>; disputes: number };
 
 /**
  * Deterministic mock escrow provider. State lives in this process only. Test helpers simulate
@@ -81,31 +87,41 @@ export class MockEscrowProvider implements EscrowProviderAdapter {
     this.guard();
     const providerReference = `mock_esc_${input.reference}`;
     if (!this.records.has(providerReference)) {
-      this.records.set(providerReference, { milestoneMinor: input.milestoneMinor, status: { providerReference, state: "PENDING", assetCode: input.assetCode, securedMinor: BigInt(0), releasedMinor: BigInt(0), refundedMinor: BigInt(0) } });
+      this.records.set(providerReference, { milestoneMinor: input.milestoneMinor, keys: new Set(), disputes: 0, status: { providerReference, state: "PENDING", assetCode: input.assetCode, securedMinor: BigInt(0), releasedMinor: BigInt(0), refundedMinor: BigInt(0) } });
     }
     return { providerReference };
   }
   async getStatus(ref: string) { this.guard(); return { ...this.get(ref).status }; }
-  async release(ref: string) {
+  /** True when this idempotency key was already applied to the record (the instruction is then a no-op). */
+  private seen(record: MockRecord, key: string) {
+    if (!key) throw new ProviderRequestError("Mock provider: an idempotency key is required.");
+    if (record.keys.has(key)) return true;
+    record.keys.add(key);
+    return false;
+  }
+  async release(ref: string, key: string) {
     this.guard();
     const record = this.get(ref);
+    if (this.seen(record, key)) return;
     if (record.status.state !== "FUNDED") throw new ProviderRequestError(`Mock provider: cannot release from ${record.status.state}.`);
     record.status = { ...record.status, state: "RELEASED", releasedMinor: record.milestoneMinor };
   }
-  async refund(ref: string) {
+  async refund(ref: string, key: string) {
     this.guard();
     const record = this.get(ref);
+    if (this.seen(record, key)) return;
     if (record.status.state !== "FUNDED") throw new ProviderRequestError(`Mock provider: cannot refund from ${record.status.state}.`);
     record.status = { ...record.status, state: "REFUNDED", refundedMinor: record.milestoneMinor };
   }
-  async split(ref: string, releaseMinor: bigint) {
+  async split(ref: string, releaseMinor: bigint, key: string) {
     this.guard();
     const record = this.get(ref);
+    if (this.seen(record, key)) return;
     if (record.status.state !== "FUNDED") throw new ProviderRequestError(`Mock provider: cannot split from ${record.status.state}.`);
     if (releaseMinor < BigInt(0) || releaseMinor > record.milestoneMinor) throw new ProviderRequestError("Mock provider: split amount out of range.");
     record.status = { ...record.status, state: "SPLIT", releasedMinor: releaseMinor, refundedMinor: record.milestoneMinor - releaseMinor };
   }
-  async openDispute(ref: string) { this.guard(); this.get(ref); }
+  async openDispute(ref: string, key: string) { this.guard(); const record = this.get(ref); if (!this.seen(record, key)) record.disputes += 1; }
 
   // --- Test helpers (simulate the outside world) ---
   /** The business paid; the provider secured `securedMinor` (pass a different amount to simulate a mismatch). */
@@ -117,6 +133,10 @@ export class MockEscrowProvider implements EscrowProviderAdapter {
     const state: ProviderFundingState = releaseMinor === record.milestoneMinor ? "RELEASED" : releaseMinor === BigInt(0) ? "REFUNDED" : "SPLIT";
     record.status = { ...record.status, state, releasedMinor: releaseMinor, refundedMinor: record.milestoneMinor - releaseMinor };
   }
+  /** The provider accepted an instruction but has not completed it yet. */
+  simulateProcessing(ref: string) { const record = this.get(ref); record.status = { ...record.status, state: "PROCESSING" }; }
+  /** How many distinct dispute notices the provider received for this reference. */
+  disputeCount(ref: string) { return this.get(ref).disputes; }
   failNextRequests(count: number) { this.failures = count; }
   reset() { this.records.clear(); this.failures = 0; }
 
