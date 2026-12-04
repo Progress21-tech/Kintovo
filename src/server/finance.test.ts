@@ -237,3 +237,21 @@ describe("Stage 5B sandbox helpers (pure)", () => {
     assert.equal(parsed.transactionReference, "KNTV-PAY-x-1");
   });
 });
+
+describe("Stage 5B sandbox screens (pure)", () => {
+  test("sandbox features are always off in production, whatever the flags say", async () => {
+    const { sandboxFeatures } = await import("./finance/sandbox");
+    const on = { PAYSTACK_SANDBOX_ENABLED: "true", PREMBLY_SANDBOX_ENABLED: "true", PAYSTACK_SUBACCOUNTS_ENABLED: "true" };
+    assert.deepEqual(sandboxFeatures({ ...on } as unknown as NodeJS.ProcessEnv), { paystack: true, prembly: true, subaccounts: true, any: true });
+    assert.deepEqual(sandboxFeatures({ ...on, VERCEL_ENV: "production" } as unknown as NodeJS.ProcessEnv), { paystack: false, prembly: false, subaccounts: false, any: false });
+    assert.deepEqual(sandboxFeatures({ ...on, NODE_ENV: "production" } as unknown as NodeJS.ProcessEnv), { paystack: false, prembly: false, subaccounts: false, any: false });
+    assert.equal(sandboxFeatures({} as unknown as NodeJS.ProcessEnv).any, false, "off unless switched on");
+  });
+
+  test("naira amounts are shown exactly from kobo", async () => {
+    const { formatNaira } = await import("./finance/sandbox");
+    assert.equal(formatNaira(BigInt(21600000)), "NGN 216,000.00");
+    assert.equal(formatNaira(BigInt(5)), "NGN 0.05");
+    assert.equal(formatNaira(BigInt(-250050)), "-NGN 2,500.50");
+  });
+});

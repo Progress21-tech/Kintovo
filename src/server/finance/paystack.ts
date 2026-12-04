@@ -143,6 +143,26 @@ export class PaystackSandbox implements PaymentProcessorAdapter {
   listTransactions(input: { from: Date; to: Date }) { return this.paged("transaction.list", "/transaction", input.from, input.to, toPaymentStatus); }
   listRefunds(input: { from: Date; to: Date }) { return this.paged("refund.list", "/refund", input.from, input.to, toRefundStatus); }
 
+  private banks: { at: number; list: { name: string; code: string }[] } | null = null;
+  /** Nigerian banks for the payout form (GET /bank, S). Cached for six hours. */
+  async listBanks() {
+    if (this.banks && Date.now() - this.banks.at < 6 * 60 * 60 * 1000) return this.banks.list;
+    const seen = new Map<string, string>();
+    for (let page = 1; page <= 5; page += 1) {
+      const result = await this.call("bank.list", "GET", "/bank", { query: { country: "nigeria", currency: "NGN", perPage: 100, page } });
+      const rows = Array.isArray(result.json.data) ? result.json.data : [];
+      for (const row of rows) {
+        const r = asRecord(row);
+        const code = text(r.code), name = text(r.name);
+        if (code && name && /^\d{3,6}$/.test(code) && r.active !== false && r.is_deleted !== true) seen.set(code, name.slice(0, 80));
+      }
+      if (rows.length < 100) break;
+    }
+    const list = [...seen.entries()].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name));
+    this.banks = { at: Date.now(), list };
+    return list;
+  }
+
   async resolveBankAccount(input: { accountNumber: string; bankCode: string }) {
     if (!/^\d{10}$/.test(input.accountNumber) || !/^\d{3,6}$/.test(input.bankCode)) throw new ProviderRejectedError("Enter a 10-digit account number and a valid bank.", 0, "invalid_account");
     // Sent as strings so a leading zero is never lost; the path (not the query) is logged.

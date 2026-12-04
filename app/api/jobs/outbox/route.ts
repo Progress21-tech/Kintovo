@@ -5,6 +5,9 @@ import { cleanupUploadSessions } from "@/server/storage";
 import { purgeExpiredRecords } from "@/server/housekeeping";
 import { projectLedger } from "@/server/ledger-projector";
 import { jobStep, runJob, stepFailed } from "@/server/ops";
+import { retryFailedProviderEvents } from "@/server/finance/provider-events";
+import { reconcileCollections } from "@/server/finance/collections";
+import { sandboxFeatures } from "@/server/finance/sandbox";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -32,8 +35,12 @@ async function run(request: Request) {
       const uploads = await jobStep("outbox", "cleanupUploadSessions", cleanupUploadSessions);
       const housekeeping = await jobStep("outbox", "purgeExpiredRecords", purgeExpiredRecords);
       const ledger = await jobStep("outbox", "projectLedger", projectLedger);
-      const outcome = [uploads, housekeeping, ledger].some(stepFailed) ? "partial" as const : "ok" as const;
-      return { outcome, sweep, ...totals, uploads, housekeeping, ledger };
+      // Stage 5B: retry provider webhooks that failed or were interrupted; reconcile sandbox
+      // collections daily-ish (each run covers the last 2 days). Both are no-ops in production.
+      const providerEvents = await jobStep("outbox", "retryProviderEvents", async (): Promise<Record<string, unknown>> => sandboxFeatures().any ? retryFailedProviderEvents(50) : { skipped: true });
+      const collections = await jobStep("outbox", "reconcileCollections", async (): Promise<Record<string, unknown>> => { if (!sandboxFeatures().paystack) return { skipped: true }; const r = await reconcileCollections({ from: new Date(Date.now() - 2 * 86_400_000), to: new Date() }); return { checked: r.checked, issues: r.issues.length }; });
+      const outcome = [uploads, housekeeping, ledger, providerEvents, collections].some(stepFailed) ? "partial" as const : "ok" as const;
+      return { outcome, sweep, ...totals, uploads, housekeeping, ledger, providerEvents, collections };
     });
     return Response.json(result);
   } catch {
