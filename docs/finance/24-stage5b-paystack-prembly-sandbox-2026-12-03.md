@@ -2,6 +2,8 @@
 
 **Status:** built and tested **against in-test fake servers only**, on branch `stage5b-paystack-prembly-sandbox`. Pushed for founder review; **no production activation**.
 
+**Merged, 3 December 2026:** pull request #5 merged into `main` as `6b6c8d7`. CI passed, the production migration was applied (`schema: current`), and both webhook routes return 404 in production. **Screens followed on 4 December (`25`).**
+
 **Founder decision, 3 December 2026:** Paystack is the first payment-provider candidate and Prembly the first KYC/KYB candidate, in **sandbox only**. Escrow qualification continues separately (`22`, `23`); the founder has sent the first enquiry to Payscrow.
 
 **Boundaries:**

@@ -48,6 +48,7 @@ export interface PaymentProcessorAdapter {
   getRefund(providerRefundId: string): Promise<RefundStatus>;
   listRefunds(input: { from: Date; to: Date }): Promise<RefundStatus[]>;
   listTransactions(input: { from: Date; to: Date }): Promise<PaymentStatus[]>;
+  listBanks(): Promise<{ name: string; code: string }[]>;
   resolveBankAccount(input: { accountNumber: string; bankCode: string }): Promise<{ accountName: string }>;
   createSubaccount(input: { businessName: string; bankCode: string; accountNumber: string; description: string }): Promise<{ subaccountCode: string }>;
   verifyWebhook(rawBody: string, headers: Headers): boolean;

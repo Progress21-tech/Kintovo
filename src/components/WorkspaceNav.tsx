@@ -17,12 +17,15 @@ type WorkspaceNavProps = {
   operations: boolean;
   finance: boolean;
   admin: boolean;
+  /** Stage 5B sandbox features on (never in production): Paystack payments and Prembly verification. */
+  sandbox?: { paystack: boolean; prembly: boolean };
 };
 
 type NavigationItem = { label: string; href: string; icon: Icon };
 type NavigationGroup = { caption: string; items: NavigationItem[] };
 
-export function WorkspaceNav({ business, businessFunding, specialist, creator, operations, finance, admin }: WorkspaceNavProps) {
+export function WorkspaceNav({ business, businessFunding, specialist, creator, operations, finance, admin, sandbox }: WorkspaceNavProps) {
+  const verificationOpen = Boolean(sandbox?.paystack || sandbox?.prembly);
   const talent = specialist || creator;
   const groups: NavigationGroup[] = [
     { caption: "Workspace", items: [
@@ -59,6 +62,7 @@ export function WorkspaceNav({ business, businessFunding, specialist, creator, o
     ] : [] },
     { caption: "Finance", items: finance ? [
       { icon: Wallet, label: "Finance operations", href: "/workspace/operations/finance" },
+      ...(sandbox?.paystack ? [{ icon: Wallet, label: "Milestone collections", href: "/workspace/operations/collections" }] : []),
       ...(!operations ? [{ icon: Megaphone, label: "Campaign review", href: "/workspace/operations/campaigns" }] : []),
       ...(!admin ? [{ icon: Pulse, label: "Webhooks and providers", href: "/workspace/admin/webhooks" }] : []),
       ...(!admin && !operations ? [{ icon: Heartbeat, label: "System health", href: "/workspace/admin/health" }] : []),
@@ -69,10 +73,12 @@ export function WorkspaceNav({ business, businessFunding, specialist, creator, o
       { icon: UsersThree, label: "People and accounts", href: "/workspace/admin/users" },
       { icon: ListMagnifyingGlass, label: "Audit log", href: "/workspace/admin/audit" },
       { icon: Pulse, label: "Webhooks and providers", href: "/workspace/admin/webhooks" },
+      ...(verificationOpen ? [{ icon: SealCheck, label: "Verification review", href: "/workspace/operations/verification" }] : []),
       { icon: GearSix, label: "Platform settings", href: "/workspace/operations/settings" },
     ] : [] },
     { caption: "Account", items: [
       { icon: Buildings, label: "Organisations", href: "/workspace/organisations" },
+      ...(verificationOpen && (business || talent) ? [{ icon: ShieldCheck, label: "Financial verification", href: "/workspace/verification" }] : []),
       { icon: GearSix, label: "Settings and support", href: "/workspace/settings" },
     ] },
   ].filter((group) => group.items.length > 0);

@@ -5,6 +5,7 @@ import { Brand } from "@/components/Brand";
 import { WorkspaceNav } from "@/components/WorkspaceNav";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
+import { sandboxFeatures } from "@/server/finance/sandbox";
 
 export default async function WorkspaceLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const user = await requireUser();
@@ -17,6 +18,6 @@ export default async function WorkspaceLayout({ children }: Readonly<{ children:
   const workspaceLabel = membership?.organisation.name ?? (creator && !specialist ? "Creator workspace" : specialist ? "Professional workspace" : "Kintovo workspace");
   return <div className="workspace">
     <header className="app-topbar"><div className="app-top-left"><Brand /><span className="org-label">{workspaceLabel}</span></div><div className="app-top-right"><span className="app-user">{user.name}</span><form action={async () => { "use server"; await signOut({ redirectTo: "/" }); }}><button className="signout-button">Sign out</button></form></div></header>
-    <div className="app-frame"><WorkspaceNav business={!!membership} businessFunding={!!fundingMembership} specialist={!!specialist} creator={!!creator} operations={user.platformRole === "ADMIN" || user.platformRole === "OPERATIONS"} finance={user.platformRole === "ADMIN" || user.platformRole === "FINANCE"} admin={user.platformRole === "ADMIN"} /><div><Suspense fallback={null}><ActionNotice /></Suspense>{children}</div></div>
+    <div className="app-frame"><WorkspaceNav business={!!membership} businessFunding={!!fundingMembership} specialist={!!specialist} creator={!!creator} operations={user.platformRole === "ADMIN" || user.platformRole === "OPERATIONS"} finance={user.platformRole === "ADMIN" || user.platformRole === "FINANCE"} admin={user.platformRole === "ADMIN"} sandbox={sandboxFeatures()} /><div><Suspense fallback={null}><ActionNotice /></Suspense>{children}</div></div>
   </div>;
 }
