@@ -7,6 +7,7 @@ import { z } from "zod";
 import { optionalHttpUrl } from "@/server/validation";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
+import { onOrganisationRenamed } from "@/server/finance/kyc";
 
 export async function savePersonalSettings(_state: { error?: string; success?: string }, formData: FormData): Promise<{ error?: string; success?: string }> {
   const user = await requireUser();
@@ -30,10 +31,13 @@ export async function saveOrganisationSettings(_state: { error?: string; success
   if (!parsed.success) return { error: issueMessage(parsed.error, "Check the business details.") };
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: parsed.data.organisationId, userId: user.id } } });
   if (!membership || !["OWNER", "ADMIN"].includes(membership.role)) return { error: "Only an organisation owner or administrator can change business details." };
-  await db.$transaction([
-    db.organisation.update({ where: { id: membership.organisationId }, data: { name: parsed.data.name, website: parsed.data.website || null, industry: parsed.data.industry || null, model: parsed.data.model || null, product: parsed.data.product || null, location: parsed.data.location || null } }),
-    db.auditLog.create({ data: { actorId: user.id, action: "ORGANISATION_SETTINGS_UPDATED", entityType: "Organisation", entityId: membership.organisationId } }),
-  ]);
+  await db.$transaction(async (tx) => {
+    const before = await tx.organisation.findUniqueOrThrow({ where: { id: membership.organisationId }, select: { name: true } });
+    await tx.organisation.update({ where: { id: membership.organisationId }, data: { name: parsed.data.name, website: parsed.data.website || null, industry: parsed.data.industry || null, model: parsed.data.model || null, product: parsed.data.product || null, location: parsed.data.location || null } });
+    await tx.auditLog.create({ data: { actorId: user.id, action: "ORGANISATION_SETTINGS_UPDATED", entityType: "Organisation", entityId: membership.organisationId } });
+    // A business renamed after verification goes back to review (Stage 5B audit H5).
+    if (before.name !== parsed.data.name) await onOrganisationRenamed(tx, membership.organisationId, user.id);
+  });
   revalidatePath("/workspace/settings");
   revalidatePath("/workspace");
   return { success: "Business workspace details were saved." };

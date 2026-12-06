@@ -17,7 +17,7 @@ import { prorateHalfUp } from "@/server/finance/money";
  */
 export const PLATFORM: LedgerOwner = { type: "PLATFORM", id: "kintovo" };
 
-export type FundingFacts = { id: string; assetCode: string; milestoneAmountMinor: bigint; platformFeeMinor: bigint; vatMinor: bigint };
+export type FundingFacts = { id: string; assetCode: string; milestoneAmountMinor: bigint; platformFeeMinor: bigint; vatMinor: bigint; businessChargesMinor?: bigint };
 
 const fundingOwner = (id: string): LedgerOwner => ({ type: "FUNDING", id });
 
@@ -86,6 +86,10 @@ export function collectedEntries(f: FundingFacts, at: Date): JournalInput[] {
       { owner: PLATFORM, purpose: "PLATFORM_REVENUE", amountMinor: -f.platformFeeMinor },
       { owner: PLATFORM, purpose: "VAT_PAYABLE", amountMinor: -f.vatMinor },
     ]),
+    entry(f, "PROCESSOR_CHARGE_COLLECTED", `funding:${f.id}:collected:processor-charge`, at, [
+      { owner: PLATFORM, purpose: "PROVIDER_RECEIVABLE", amountMinor: f.businessChargesMinor ?? BigInt(0) },
+      { owner: PLATFORM, purpose: "PROCESSOR_FEE_RECOVERIES", amountMinor: -(f.businessChargesMinor ?? BigInt(0)) },
+    ]),
   ].filter((e): e is JournalInput => e !== null);
 }
 
@@ -99,12 +103,33 @@ export function collectedEntries(f: FundingFacts, at: Date): JournalInput[] {
 export function collectionRefundEntries(f: FundingFacts, totalMinor: bigint, refundMinor: bigint, refundId: string, at: Date): JournalInput[] {
   const fee = prorateHalfUp(f.platformFeeMinor, refundMinor, totalMinor);
   const vat = prorateHalfUp(f.vatMinor, refundMinor, totalMinor);
+  const charges = prorateHalfUp(f.businessChargesMinor ?? BigInt(0), refundMinor, totalMinor);
   return [entry(f, "COLLECTION_REFUNDED", `funding:${f.id}:refund:${refundId}`, at, [
     { owner: PLATFORM, purpose: "PLATFORM_REVENUE", amountMinor: fee },
     { owner: PLATFORM, purpose: "VAT_PAYABLE", amountMinor: vat },
-    { owner: PLATFORM, purpose: "REFUND_RECOVERABLE", amountMinor: refundMinor - fee - vat },
+    { owner: PLATFORM, purpose: "PROCESSOR_FEE_RECOVERIES", amountMinor: charges },
+    { owner: PLATFORM, purpose: "REFUND_RECOVERABLE", amountMinor: refundMinor - fee - vat - charges },
     { owner: PLATFORM, purpose: "PROVIDER_RECEIVABLE", amountMinor: -refundMinor },
   ], { refundMinor: refundMinor.toString(), totalMinor: totalMinor.toString() })].filter((e): e is JournalInput => e !== null);
+}
+
+/**
+ * A second successful payment for a funding that was already paid (audit H1): the money is not
+ * Kintovo's; it is parked until refunded. Reversed by duplicateRefundedEntries.
+ */
+export function duplicatePaymentEntries(f: FundingFacts, amountMinor: bigint, attemptRef: string, at: Date): JournalInput[] {
+  return [entry(f, "DUPLICATE_PAYMENT", `funding:${f.id}:duplicate:${attemptRef}`, at, [
+    { owner: PLATFORM, purpose: "PROVIDER_RECEIVABLE", amountMinor },
+    { owner: PLATFORM, purpose: "DUPLICATE_PAYMENTS_OWED", amountMinor: -amountMinor },
+  ], { attemptRef })].filter((e): e is JournalInput => e !== null);
+}
+
+/** The duplicate payment (or part of it) was refunded to the business. */
+export function duplicateRefundedEntries(f: FundingFacts, amountMinor: bigint, refundId: string, at: Date): JournalInput[] {
+  return [entry(f, "DUPLICATE_REFUNDED", `funding:${f.id}:duplicate-refund:${refundId}`, at, [
+    { owner: PLATFORM, purpose: "DUPLICATE_PAYMENTS_OWED", amountMinor },
+    { owner: PLATFORM, purpose: "PROVIDER_RECEIVABLE", amountMinor: -amountMinor },
+  ])].filter((e): e is JournalInput => e !== null);
 }
 
 /** A chargeback the provider debited from Kintovo's settlement. */

@@ -8,6 +8,7 @@ import { calculateMilestoneCharge, vatOnFeeBps } from "@/server/finance/fees";
 import { assertTransition, pathTo } from "@/server/finance/funding-state";
 import { chargebackEntries, collectedEntries, feeShare, fundedEntries, settlementEntries, suspenseEntries, type FundingFacts } from "@/server/finance/funding-ledger";
 import { getEscrowProvider, type ProviderFundingStatus } from "@/server/finance/escrow-provider";
+import { processorChargeFor, processorFeeEstimate } from "@/server/finance/processor-fees";
 import { financialPermission } from "@/server/finance/verification";
 
 /**
@@ -56,8 +57,8 @@ export function reviewWindowElapsed(input: { submittedAt: Date; days: number; no
   return !input.disputed && input.now.getTime() >= input.submittedAt.getTime() + input.days * 24 * 60 * 60 * 1000;
 }
 
-export function factsOf(funding: Pick<Funding, "id" | "assetCode" | "milestoneAmountMinor" | "platformFeeMinor" | "vatMinor">): FundingFacts {
-  return { id: funding.id, assetCode: funding.assetCode, milestoneAmountMinor: funding.milestoneAmountMinor, platformFeeMinor: funding.platformFeeMinor, vatMinor: funding.vatMinor };
+export function factsOf(funding: Pick<Funding, "id" | "assetCode" | "milestoneAmountMinor" | "platformFeeMinor" | "vatMinor"> & Partial<Pick<Funding, "businessChargesMinor">>): FundingFacts {
+  return { id: funding.id, assetCode: funding.assetCode, milestoneAmountMinor: funding.milestoneAmountMinor, platformFeeMinor: funding.platformFeeMinor, vatMinor: funding.vatMinor, businessChargesMinor: funding.businessChargesMinor ?? BigInt(0) };
 }
 
 const heldMinor = (f: Pick<Funding, "milestoneAmountMinor" | "platformFeeMinor" | "vatMinor">) => f.milestoneAmountMinor + f.platformFeeMinor + f.vatMinor;
@@ -77,12 +78,20 @@ export async function createFundingForMilestone(tx: Tx, milestoneId: string): Pr
   try { assertPaymentAsset(milestone.currency); } catch (error) { if (error instanceof MoneyError) return { funding: null, reason: error.message }; throw error; }
   if (milestone.amountMinor === null || milestone.amountMinor <= BigInt(0)) return { funding: null, reason: "The milestone has no payable amount." };
   if (milestone.platformFeeBps === null) return { funding: null, reason: "No approved platform fee rate was snapshotted for this milestone." };
-  const provider = getEscrowProvider();
-  const charge = calculateMilestoneCharge({ milestoneMinor: milestone.amountMinor, assetCode: milestone.currency, rate: { bps: milestone.platformFeeBps, minMinor: milestone.platformFeeMinMinor, maxMinor: milestone.platformFeeMaxMinor }, vatBps: await vatOnFeeBps(tx) });
+  // Escrow fundings name the escrow provider; pay-after-approval fundings are collected by an
+  // ordinary payment processor chosen at payment time and never touch the escrow adapter.
+  const escrow = model === "THIRD_PARTY_ESCROW" ? getEscrowProvider() : null;
+  const rate = { bps: milestone.platformFeeBps, minMinor: milestone.platformFeeMinMinor, maxMinor: milestone.platformFeeMaxMinor };
+  const vatBps = await vatOnFeeBps(tx);
+  let charge = calculateMilestoneCharge({ milestoneMinor: milestone.amountMinor, assetCode: milestone.currency, rate, vatBps });
+  if (model === "PAY_AFTER_APPROVAL") {
+    const processing = processorChargeFor(charge.totalDueMinor, await processorFeeEstimate(tx));
+    charge = calculateMilestoneCharge({ milestoneMinor: milestone.amountMinor, assetCode: milestone.currency, rate, vatBps, businessCharges: [{ kind: "PAYMENT_PROCESSING", amountMinor: processing }] });
+  }
   const funding = await tx.milestoneFunding.create({ data: {
     reference: `MLF-${milestone.id}`, milestoneId: milestone.id, organisationId: milestone.project.organisationId, recipientUserId: milestone.assignedProfile.userId,
     model, assetCode: milestone.currency, milestoneAmountMinor: charge.milestoneMinor, platformFeeBps: charge.feeBps, platformFeeMinor: charge.platformFeeMinor,
-    vatMinor: charge.vatOnFeeMinor, businessChargesMinor: charge.businessChargesMinor, totalDueMinor: charge.totalDueMinor, provider: provider.name, simulated: provider.simulated,
+    vatMinor: charge.vatOnFeeMinor, businessChargesMinor: charge.businessChargesMinor, totalDueMinor: charge.totalDueMinor, provider: escrow?.name ?? "PROCESSOR", simulated: escrow?.simulated ?? true,
   } });
   await tx.auditLog.create({ data: { action: "MILESTONE_FUNDING_CREATED", entityType: "MilestoneFunding", entityId: funding.id, metadata: { model, assetCode: funding.assetCode, totalDueMinor: funding.totalDueMinor.toString() } } });
   return { funding };

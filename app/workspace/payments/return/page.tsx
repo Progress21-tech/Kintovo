@@ -26,8 +26,9 @@ export default async function PaymentReturnPage({ searchParams }: { searchParams
   } catch {
     return page("Checking your payment", "We couldn't reach the payment provider just now. Your payment is safe; its status will update shortly on the Payments page.", "notice");
   }
-  if (outcome === "SUCCEEDED") return page("Payment received", "Thank you. The milestone is paid, and the professional's share is settled directly to their bank account by Paystack.", "form-success");
+  if (outcome === "SUCCEEDED") return page("Payment received", "Thank you. Your payment for this milestone was received. Paystack settles the professional's share to their bank account on its settlement schedule; Kintovo marks the milestone as paid out once that is confirmed.", "form-success");
   if (outcome === "PENDING") return page("Payment in progress", "Paystack hasn't confirmed the payment yet. This page and the Payments page update once it does.", "notice");
+  if (outcome === "DUPLICATE") return page("Already paid", "This milestone had already been paid, so this second payment will be refunded to you. Our finance team has been alerted.", "notice");
   if (outcome === "MISMATCH") return page("Payment on hold", "The amount Paystack reported doesn't match this milestone. Our finance team will review it; you don't need to pay again.", "form-alert");
   return page("Payment didn't go through", "No money was taken for this attempt. You can try again from the Payments page.", "form-alert");
 }

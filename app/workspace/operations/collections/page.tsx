@@ -4,9 +4,9 @@ import { PageHeader } from "@/components/PageHeader";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { formatNaira, sandboxFeatures } from "@/server/finance/sandbox";
-import { reconcileAction, refundAction, syncAttemptAction, syncRefundAction } from "./actions";
+import { confirmSettlementAction, reconcileAction, refundAction, refundDuplicateAction, resolveRefundAction, syncAttemptAction, syncRefundAction } from "./actions";
 
-const PILL: Record<string, string> = { SUCCEEDED: "green", PROCESSED: "green", FAILED: "amber", AMOUNT_MISMATCH: "amber", REVERSED: "amber", NEEDS_ATTENTION: "amber", UNCERTAIN: "amber" };
+const PILL: Record<string, string> = { SUCCEEDED: "green", PROCESSED: "green", FAILED: "amber", AMOUNT_MISMATCH: "amber", REVERSED: "amber", NEEDS_ATTENTION: "amber", UNCERTAIN: "amber", DUPLICATE: "amber" };
 
 /** Stage 5B sandbox: finance view of Paystack collections (pay-after-approval only, never escrow). */
 export default async function CollectionsPage() {
@@ -45,7 +45,22 @@ export default async function CollectionsPage() {
             <p className="field-note">Professional&apos;s share {formatNaira(attempt.recipientMinor)} to subaccount {attempt.subaccountCode ?? "none"} · platform share {formatNaira(attempt.platformShareMinor)}{attempt.providerFeesMinor !== null ? ` · Paystack fee ${formatNaira(attempt.providerFeesMinor)}` : ""}</p>
             {attempt.failureReason && <p className="field-note">{attempt.failureReason}</p>}
             {["CREATED", "INITIALIZED", "PENDING", "ABANDONED"].includes(attempt.status) && <form action={syncAttemptAction}><input type="hidden" name="attemptId" value={attempt.id} /><button className="button button-secondary button-small">Check with Paystack</button></form>}
-            {attempt.refunds.length > 0 && <ul className="review-history">{attempt.refunds.map((refund) => <li key={refund.id}><div><strong>Refund {formatNaira(refund.amountMinor)} · {refund.status.replaceAll("_", " ")}</strong><small>{refund.createdAt.toLocaleString("en-NG")} · {refund.reason ?? ""}{refund.failureReason ? ` · ${refund.failureReason}` : ""}</small></div>{!["PROCESSED", "FAILED"].includes(refund.status) && <form action={syncRefundAction}><input type="hidden" name="refundId" value={refund.id} /><button className="button button-secondary button-small">Check refund</button></form>}</li>)}</ul>}
+            {attempt.refunds.length > 0 && <ul className="review-history">{attempt.refunds.map((refund) => <li key={refund.id}><div><strong>Refund {formatNaira(refund.amountMinor)} · {refund.status.replaceAll("_", " ")}</strong><small>{refund.createdAt.toLocaleString("en-NG")} · {refund.reason ?? ""}{refund.failureReason ? ` · ${refund.failureReason}` : ""}</small></div>{!["PROCESSED", "FAILED"].includes(refund.status) && <form action={syncRefundAction}><input type="hidden" name="refundId" value={refund.id} /><button className="button button-secondary button-small">Check refund</button></form>}{refund.status === "NEEDS_ATTENTION" && !refund.providerRefundId && <div className="finance-actions">
+              <form action={resolveRefundAction} className="inline-form"><input type="hidden" name="refundId" value={refund.id} /><input type="hidden" name="resolution" value="LINK" /><label>Paystack refund ID<input name="providerRefundId" inputMode="numeric" required maxLength={20} /></label><button className="button button-secondary button-small">Link refund</button></form>
+              <form action={resolveRefundAction} className="inline-form"><input type="hidden" name="refundId" value={refund.id} /><input type="hidden" name="resolution" value="NOT_SENT" /><label>How you confirmed it wasn&apos;t sent<input name="note" required minLength={8} maxLength={300} /></label><button className="button button-secondary button-small">Mark as not sent</button></form>
+            </div>}</li>)}</ul>}
+            {attempt.status === "DUPLICATE" && refunded < attempt.amountMinor && <form action={refundDuplicateAction} className="review-decision-form">
+              <p className="form-alert">This is a second payment for a milestone that was already paid. Refund it to the business. The professional&apos;s subaccount was paid twice too; recover that share separately.</p>
+              <input type="hidden" name="attemptId" value={attempt.id} />
+              <input type="hidden" name="idempotencyKey" value={randomUUID()} />
+              <label>Reason<input name="reason" required minLength={8} maxLength={300} defaultValue="Duplicate payment for an already paid milestone." /></label>
+              <button className="button button-primary button-small">Refund duplicate payment</button>
+            </form>}
+            {attempt.status === "SUCCEEDED" && attempt.funding.status === "COLLECTED" && !attempt.funding.holdReason && <form action={confirmSettlementAction} className="inline-form">
+              <input type="hidden" name="fundingId" value={attempt.fundingId} />
+              <label>Paystack settlement reference for the professional&apos;s share<input name="settlementReference" required minLength={3} maxLength={100} autoComplete="off" /></label>
+              <button className="button button-secondary button-small">Confirm paid out</button>
+            </form>}
             {refundable && <form action={refundAction} className="review-decision-form">
               <input type="hidden" name="fundingId" value={attempt.fundingId} />
               <input type="hidden" name="idempotencyKey" value={randomUUID()} />
