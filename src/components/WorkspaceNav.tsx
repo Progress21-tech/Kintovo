@@ -19,12 +19,14 @@ type WorkspaceNavProps = {
   admin: boolean;
   /** Stage 5B sandbox features on for this person (in production only for named testers, KINTOVO_PRODUCTION_SANDBOX). */
   sandbox?: { paystack: boolean; prembly: boolean };
+  /** The retired Paga wallet screens (DR-002); only with PAGA_LEGACY_WALLET_FLOW=true. */
+  pagaWallet?: boolean;
 };
 
 type NavigationItem = { label: string; href: string; icon: Icon };
 type NavigationGroup = { caption: string; items: NavigationItem[] };
 
-export function WorkspaceNav({ business, businessFunding, specialist, creator, operations, finance, admin, sandbox }: WorkspaceNavProps) {
+export function WorkspaceNav({ business, businessFunding, specialist, creator, operations, finance, admin, sandbox, pagaWallet }: WorkspaceNavProps) {
   const verificationOpen = Boolean(sandbox?.paystack || sandbox?.prembly);
   const talent = specialist || creator;
   const groups: NavigationGroup[] = [
@@ -39,13 +41,13 @@ export function WorkspaceNav({ business, businessFunding, specialist, creator, o
       { icon: FileText, label: "Agreements", href: "/workspace/agreements" },
       { icon: Megaphone, label: "Campaigns", href: "/workspace/campaigns" },
       { icon: Wallet, label: "Payments", href: "/workspace/payments" },
-      ...(businessFunding ? [{ icon: Wallet, label: "Add funds", href: "/workspace/funding" }] : []),
+      ...(businessFunding && pagaWallet ? [{ icon: Wallet, label: "Add funds", href: "/workspace/funding" }] : []),
     ] : [] },
     { caption: creator && !specialist ? "Creator" : "Professional", items: talent ? [
       { icon: Pulse, label: "Professional home", href: "/workspace/professional" },
       { icon: Briefcase, label: "Opportunities", href: "/workspace/opportunities" },
       ...(creator && !business ? [{ icon: Megaphone, label: "Campaigns", href: "/workspace/campaigns" }] : []),
-      { icon: Wallet, label: "Wallet & payouts", href: "/workspace/earnings" },
+      ...(pagaWallet ? [{ icon: Wallet, label: "Wallet & payouts", href: "/workspace/earnings" }] : []),
       { icon: User, label: "Profile", href: "/workspace/profile" },
       { icon: ShieldCheck, label: "Trust and evidence", href: "/workspace/profile/trust" },
       { icon: ClipboardText, label: "Assessments", href: "/workspace/profile/assessments" },
