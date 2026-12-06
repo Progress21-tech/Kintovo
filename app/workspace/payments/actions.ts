@@ -24,7 +24,7 @@ async function payableFunding(userId: string, fundingId: string) {
 
 export async function payMilestoneAction(formData: FormData) {
   const user = await requireUser();
-  if (!sandboxFeatures().paystack) return actionError("Milestone payments aren't available yet.");
+  if (!sandboxFeatures(user).paystack) return actionError("Milestone payments aren't available yet.");
   const id = z.string().min(1).safeParse(formData.get("fundingId"));
   if (!id.success) return actionError("This payment could not be found. Refresh the page and try again.");
   const funding = await payableFunding(user.id, id.data);
@@ -47,7 +47,7 @@ export async function payMilestoneAction(formData: FormData) {
 
 export async function checkPaymentAction(formData: FormData) {
   const user = await requireUser();
-  if (!sandboxFeatures().paystack) return actionError("Milestone payments aren't available yet.");
+  if (!sandboxFeatures(user).paystack) return actionError("Milestone payments aren't available yet.");
   const id = z.string().min(1).safeParse(formData.get("attemptId"));
   if (!id.success) return actionError("This payment could not be found. Refresh the page and try again.");
   const attempt = await db.paymentAttempt.findUnique({ where: { id: id.data }, select: { id: true, fundingId: true } });

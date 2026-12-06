@@ -68,6 +68,21 @@ export function isProductionDeployment(env: NodeJS.ProcessEnv = process.env) {
   return env.NODE_ENV === "production";
 }
 
+/**
+ * Founder decision (6 December 2026): the Paystack and Prembly SANDBOX integrations may run on the
+ * production deployment, for named tester accounts only, while no live keys exist. Switched on
+ * with KINTOVO_PRODUCTION_SANDBOX=true. Live keys stay refused (assertSandboxCredentials), and the
+ * mock escrow provider stays refused in production.
+ */
+export function productionSandboxEnabled(env: NodeJS.ProcessEnv = process.env) {
+  return isProductionDeployment(env) && env.KINTOVO_PRODUCTION_SANDBOX === "true";
+}
+
+/** Whether sandbox provider calls may be made from this deployment at all. */
+export function sandboxCallsAllowed(env: NodeJS.ProcessEnv = process.env) {
+  return !isProductionDeployment(env) || productionSandboxEnabled(env);
+}
+
 type MockRecord = { status: ProviderFundingStatus; milestoneMinor: bigint; keys: Set<string>; disputes: number };
 
 /**

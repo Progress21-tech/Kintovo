@@ -653,6 +653,49 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     assert.ok(rows.every((r) => r.accountName === ""), "no third-party names kept");
   });
 
+  test("M16: Finance or Admin decide a payout account whose name didn't match", async () => {
+    const { registerPayoutAccount, reviewPayoutAccount, payoutAccountsAwaitingReview } = await import("./finance/payout-accounts");
+    const person = await newUser("Tunde Bakare");
+    await db.financialVerification.create({ data: { userId: person.id, kind: "INDIVIDUAL_KYC", status: "VERIFIED", environment: "SANDBOX", verifiedAt: new Date(), verifiedNameTokens: kyc.nameTokenHashes("Tunde Bakare") } });
+    paystack.accountName = "TUNDE BAKARE";
+    const first = await registerPayoutAccount(person.id, { bankCode: "058", accountNumber: "0200000001" });
+    assert.equal(first.status, "ACTIVE");
+    paystack.accountName = "SANDBOX SAMPLE NAME";
+    const mismatch = await registerPayoutAccount(person.id, { bankCode: "058", accountNumber: "0200000002" });
+    assert.equal(mismatch.status, "REQUIRES_REVIEW");
+    assert.equal(mismatch.accountName, "", "still no third-party name kept");
+    assert.ok(mismatch.subaccountCode?.startsWith("ACCT_"), "subaccount registered under a neutral name, unused until approved");
+    assert.ok((await payoutAccountsAwaitingReview()).some((a) => a.id === mismatch.id), "in the review queue");
+
+    const finance = await newUser("Fola Finance", { platformRole: "FINANCE" });
+    const plain = await newUser("Not Staff");
+    await assert.rejects(reviewPayoutAccount(mismatch.id, plain.id, "APPROVE", "Bank statement checked"), /Only Finance/);
+    await assert.rejects(reviewPayoutAccount(mismatch.id, finance.id, "APPROVE", "ok"), /short reason/);
+    const own = await db.payoutAccount.create({ data: { userId: finance.id, provider: "PAYSTACK", environment: "SANDBOX", bankCode: "058", accountLast4: "0003", accountName: "", nameMatched: false, status: "REQUIRES_REVIEW" } });
+    await assert.rejects(reviewPayoutAccount(own.id, finance.id, "APPROVE", "My own account, trust me"), /your own/);
+
+    const approved = await reviewPayoutAccount(mismatch.id, finance.id, "APPROVE", "Sandbox sample name; bank statement checked");
+    assert.equal(approved.status, "ACTIVE");
+    assert.ok(approved.verifiedAt);
+    assert.equal((await db.payoutAccount.findUniqueOrThrow({ where: { id: first.id } })).status, "DISABLED", "replaces the previous active account");
+    const v = await db.financialVerification.findUniqueOrThrow({ where: { userId_kind: { userId: person.id, kind: "INDIVIDUAL_KYC" } } });
+    assert.equal(v.bankAccountReference, mismatch.id);
+    assert.ok(v.bankAccountVerifiedAt);
+    await assert.rejects(reviewPayoutAccount(mismatch.id, admin, "REJECT", "Second opinion here"), /no longer awaiting review/);
+    const log = await db.auditLog.findFirst({ where: { entityId: mismatch.id, action: "PAYOUT_ACCOUNT_REVIEW_DECISION" } });
+    assert.equal((log?.metadata as Record<string, unknown>).decision, "APPROVE");
+
+    const rejected = await reviewPayoutAccount(own.id, admin, "REJECT", "No evidence the account is theirs");
+    assert.equal(rejected.status, "DISABLED");
+    assert.ok(rejected.disabledAt);
+
+    await db.financialVerification.update({ where: { id: v.id }, data: { status: "RESTRICTED" } });
+    paystack.accountName = "SOMEONE ELSE";
+    const late = await db.payoutAccount.create({ data: { userId: person.id, provider: "PAYSTACK", environment: "SANDBOX", bankCode: "058", accountLast4: "0004", accountName: "", nameMatched: false, status: "REQUIRES_REVIEW" } });
+    await assert.rejects(reviewPayoutAccount(late.id, admin, "APPROVE", "Bank statement checked"), /no longer allows bank changes/);
+    paystack.accountName = "OKAFOR ADA LOVELACE";
+  });
+
   test("H7: reconciliation reads every page and doesn't report records just outside the window as missing", async () => {
     for (let i = 0; i < 120; i++) paystack.txns.set(`OTHER-${run}-${i}`, { reference: `OTHER-${run}-${i}`, status: "success", amount: 1000, currency: "NGN", subaccount: null, fees: 0, id: 500000 + i });
     const { paystackSandbox } = await import("./finance/paystack");

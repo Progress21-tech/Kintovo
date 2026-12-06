@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
-  Bell, Briefcase, Buildings, ChartLineUp, ClipboardText, FileText, GearSix, Heartbeat, Kanban, List, ListMagnifyingGlass,
+  Bank, Bell, Briefcase, Buildings, ChartLineUp, ClipboardText, FileText, GearSix, Heartbeat, Kanban, List, ListMagnifyingGlass,
   MagnifyingGlass, Megaphone, Pulse, Scales, SealCheck, ShieldCheck, SidebarSimple, SquaresFour, User, UsersThree, Wallet, X,
 } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
@@ -17,7 +17,7 @@ type WorkspaceNavProps = {
   operations: boolean;
   finance: boolean;
   admin: boolean;
-  /** Stage 5B sandbox features on (never in production): Paystack payments and Prembly verification. */
+  /** Stage 5B sandbox features on for this person (in production only for named testers, KINTOVO_PRODUCTION_SANDBOX). */
   sandbox?: { paystack: boolean; prembly: boolean };
 };
 
@@ -62,7 +62,7 @@ export function WorkspaceNav({ business, businessFunding, specialist, creator, o
     ] : [] },
     { caption: "Finance", items: finance ? [
       { icon: Wallet, label: "Finance operations", href: "/workspace/operations/finance" },
-      ...(sandbox?.paystack ? [{ icon: Wallet, label: "Milestone collections", href: "/workspace/operations/collections" }] : []),
+      ...(sandbox?.paystack ? [{ icon: Wallet, label: "Milestone collections", href: "/workspace/operations/collections" }, { icon: Bank, label: "Payout account review", href: "/workspace/operations/payout-accounts" }] : []),
       ...(!operations ? [{ icon: Megaphone, label: "Campaign review", href: "/workspace/operations/campaigns" }] : []),
       ...(!admin ? [{ icon: Pulse, label: "Webhooks and providers", href: "/workspace/admin/webhooks" }] : []),
       ...(!admin && !operations ? [{ icon: Heartbeat, label: "System health", href: "/workspace/admin/health" }] : []),

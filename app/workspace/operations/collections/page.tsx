@@ -12,7 +12,7 @@ const PILL: Record<string, string> = { SUCCEEDED: "green", PROCESSED: "green", F
 export default async function CollectionsPage() {
   const user = await requireUser();
   if (!["ADMIN", "FINANCE"].includes(user.platformRole)) redirect("/workspace");
-  const features = sandboxFeatures();
+  const features = sandboxFeatures(user);
   const header = <PageHeader eyebrow="Operations · Finance" title="Milestone collections" description="Payments businesses make for approved milestones through Paystack, with refunds and reconciliation. Pay-after-approval only; this is not escrow." action={<span className="status-pill amber">Paystack sandbox</span>} />;
   if (!features.paystack) return <main className="app-main">{header}<p className="notice">Paystack sandbox isn&apos;t enabled in this environment. It is never enabled in production.</p></main>;
 

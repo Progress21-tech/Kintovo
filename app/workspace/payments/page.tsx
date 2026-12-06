@@ -11,7 +11,7 @@ export default async function PaymentsPage() {
   const memberships = await db.organisationMembership.findMany({ where: { userId: user.id }, select: { organisationId: true } });
   const projects = memberships.length ? await db.project.findMany({ where: { organisationId: { in: memberships.map((item) => item.organisationId) } }, select: { id: true } }) : [];
   const accessibleProjectIds = projects.map((project) => project.id);
-  const features = sandboxFeatures();
+  const features = sandboxFeatures(user);
   const canPay = memberships.length ? await db.organisationMembership.findMany({ where: { userId: user.id, OR: [{ role: { in: ["OWNER", "ADMIN"] } }, { canApproveSpend: true }] }, select: { organisationId: true } }) : [];
   const payableOrgs = new Set(canPay.map((m) => m.organisationId));
   const fundings = features.paystack && memberships.length ? await db.milestoneFunding.findMany({

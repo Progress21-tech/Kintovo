@@ -1,3 +1,4 @@
+import { inSandboxPaymentScope } from "@/server/finance/sandbox";
 import { db } from "@/server/db";
 import type { MilestoneFunding, Prisma } from "@/generated/prisma/client";
 import type { FundingModel, FundingStatus } from "@/generated/prisma/enums";
@@ -35,8 +36,13 @@ export class FundingConflictError extends Error {
 
 type SettingsClient = Tx | typeof db;
 
-/** The active payment model, or null (the default: no funding records are created). */
-export async function activePaymentModel(client: SettingsClient): Promise<FundingModel | null> {
+/**
+ * The active payment model for a payment between these parties, or null (the default: no funding
+ * records are created). With the production sandbox on, the model applies only to tester-only
+ * payments (inSandboxPaymentScope), so real users are unaffected by sandbox testing.
+ */
+export async function activePaymentModel(client: SettingsClient, parties: { organisationId: string; professionalUserId: string }): Promise<FundingModel | null> {
+  if (!(await inSandboxPaymentScope(client, parties))) return null;
   const row = await client.platformSetting.findUnique({ where: { key: PAYMENT_MODEL_SETTING } });
   const model = (row?.value as Record<string, unknown> | null)?.model;
   return model === "THIRD_PARTY_ESCROW" || model === "PAY_AFTER_APPROVAL" ? model : null;
@@ -69,12 +75,12 @@ const heldMinor = (f: Pick<Funding, "milestoneAmountMinor" | "platformFeeMinor" 
  * is NGN only), or no approved fee snapshot. Call inside the transaction that creates the milestone.
  */
 export async function createFundingForMilestone(tx: Tx, milestoneId: string): Promise<{ funding: Funding | null; reason?: string }> {
-  const model = await activePaymentModel(tx);
-  if (!model) return { funding: null, reason: "No payment model is active." };
   const existing = await tx.milestoneFunding.findUnique({ where: { milestoneId } });
   if (existing) return { funding: existing };
   const milestone = await tx.milestone.findUnique({ where: { id: milestoneId }, select: { id: true, currency: true, amountMinor: true, platformFeeBps: true, platformFeeMinMinor: true, platformFeeMaxMinor: true, project: { select: { organisationId: true } }, assignedProfile: { select: { userId: true } } } });
   if (!milestone?.assignedProfile) return { funding: null, reason: "The milestone has no assigned professional." };
+  const model = await activePaymentModel(tx, { organisationId: milestone.project.organisationId, professionalUserId: milestone.assignedProfile.userId });
+  if (!model) return { funding: null, reason: "No payment model is active." };
   try { assertPaymentAsset(milestone.currency); } catch (error) { if (error instanceof MoneyError) return { funding: null, reason: error.message }; throw error; }
   if (milestone.amountMinor === null || milestone.amountMinor <= BigInt(0)) return { funding: null, reason: "The milestone has no payable amount." };
   if (milestone.platformFeeBps === null) return { funding: null, reason: "No approved platform fee rate was snapshotted for this milestone." };
