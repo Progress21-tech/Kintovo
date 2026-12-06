@@ -186,7 +186,7 @@ export async function acceptAgreement(formData: FormData) {
   const isTalent = agreement.engagement.professional.userId === user.id;
   if (!isBuyer && !isTalent) return actionError("You are not a party to this agreement.");
   if (isBuyer && agreement.buyerAcceptedAt || isTalent && agreement.talentAcceptedAt) return actionError("You have already accepted this agreement.");
-  if (await activePaymentModel(db)) {
+  if (await activePaymentModel(db, { organisationId: agreement.engagement.project.organisationId, professionalUserId: agreement.engagement.professional.userId })) {
     // DR-002 decision 7: agreements with payment terms need financial verification first.
     const verification = isBuyer
       ? await db.financialVerification.findUnique({ where: { organisationId_kind: { organisationId: agreement.engagement.project.organisationId, kind: "BUSINESS_KYB" } } })

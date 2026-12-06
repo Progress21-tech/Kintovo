@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { currentFeeRate, resolveFeeSnapshot, type FeeSnapshot } from "@/server/finance/fees";
 import { wholeToMinor } from "@/server/finance/money";
+import { inSandboxPaymentScope } from "@/server/finance/sandbox";
 
 type Tx = Prisma.TransactionClient;
 
@@ -11,7 +12,7 @@ type Tx = Prisma.TransactionClient;
  * Returns the fields to copy onto the milestone created from this version.
  */
 export async function snapshotAgreementFee(tx: Tx, agreementId: string, now = new Date()) {
-  const agreement = await tx.agreement.findUniqueOrThrow({ where: { id: agreementId }, select: { id: true, engagementId: true, terms: { select: { id: true, amount: true, amountMinor: true, currency: true } } } });
+  const agreement = await tx.agreement.findUniqueOrThrow({ where: { id: agreementId }, select: { id: true, engagementId: true, engagement: { select: { project: { select: { organisationId: true } }, professional: { select: { userId: true } } } }, terms: { select: { id: true, amount: true, amountMinor: true, currency: true } } } });
   const terms = agreement.terms;
   if (!terms) return null;
   let amountMinor = terms.amountMinor;
@@ -21,7 +22,8 @@ export async function snapshotAgreementFee(tx: Tx, agreementId: string, now = ne
   const previousAgreement = await tx.agreement.findFirst({ where: { engagementId: agreement.engagementId, status: "ACTIVE", id: { not: agreement.id } }, orderBy: { version: "desc" }, select: { milestones: { select: { amountMinor: true, currency: true, platformFeeBps: true, platformFeeMinMinor: true, platformFeeMaxMinor: true, feeSnapshotSource: true }, take: 1 } } });
   const previousMilestone = previousAgreement?.milestones[0] ?? null;
   const snapshot: FeeSnapshot | null = resolveFeeSnapshot({
-    current: await currentFeeRate(tx),
+    // With the production sandbox on, a configured rate applies only to tester-only payments.
+    current: await inSandboxPaymentScope(tx, { organisationId: agreement.engagement.project.organisationId, professionalUserId: agreement.engagement.professional.userId }) ? await currentFeeRate(tx) : null,
     previous: previousMilestone ? { amountMinor: previousMilestone.amountMinor, assetCode: previousMilestone.currency, bps: previousMilestone.platformFeeBps, minMinor: previousMilestone.platformFeeMinMinor, maxMinor: previousMilestone.platformFeeMaxMinor, source: previousMilestone.feeSnapshotSource } : null,
     amountMinor,
     assetCode: terms.currency,

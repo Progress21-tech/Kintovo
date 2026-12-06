@@ -47,7 +47,7 @@ const label = (status: string) => status.replaceAll("_", " ").toLowerCase().repl
 
 export default async function VerificationPage() {
   const user = await requireUser();
-  const features = sandboxFeatures();
+  const features = sandboxFeatures(user);
   const header = <PageHeader eyebrow="Account" title="Financial verification" description="Needed only before you send or receive payments. Browsing, profiles and proposals never need it." action={features.any ? <span className="status-pill amber">Sandbox · test data only</span> : undefined} />;
   if (!features.any) {
     return <main className="app-main">{header}<section className="panel empty-state"><div><span className="empty-icon">◉</span><h3>Not available yet</h3><p>Financial verification will open when payments launch. You don&apos;t need to do anything now.</p></div></section></main>;

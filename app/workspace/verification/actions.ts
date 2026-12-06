@@ -26,7 +26,7 @@ function knownMessage(error: unknown) {
 
 export async function submitIdentityAction(formData: FormData) {
   const user = await requireUser();
-  if (!sandboxFeatures().prembly) return actionError("Identity verification isn't available yet.");
+  if (!sandboxFeatures(user).prembly) return actionError("Identity verification isn't available yet.");
   const input = z.object({
     idType: z.enum(["BVN", "NIN"]),
     idNumber: z.string().trim().regex(/^\d{11}$/, "Enter the 11-digit number."),
@@ -46,7 +46,7 @@ export async function submitIdentityAction(formData: FormData) {
 
 export async function confirmLivenessAction(formData: FormData) {
   const user = await requireUser();
-  if (!sandboxFeatures().prembly) return actionError("Identity verification isn't available yet.");
+  if (!sandboxFeatures(user).prembly) return actionError("Identity verification isn't available yet.");
   const input = z.object({ sessionId: z.string().trim().regex(/^[A-Za-z0-9_-]{6,100}$/, "Enter the session ID shown when the check finished.") }).safeParse(Object.fromEntries(formData.entries()));
   if (!input.success) return actionError(issueMessage(input.error, "Enter the session ID."));
   const verification = await db.financialVerification.findUnique({ where: { userId_kind: { userId: user.id, kind: "INDIVIDUAL_KYC" } }, select: { id: true } });
@@ -65,7 +65,7 @@ export async function confirmLivenessAction(formData: FormData) {
 
 export async function registerPayoutAction(formData: FormData) {
   const user = await requireUser();
-  if (!sandboxFeatures().paystack) return actionError("Payout accounts aren't available yet.");
+  if (!sandboxFeatures(user).paystack) return actionError("Payout accounts aren't available yet.");
   const input = z.object({
     bankCode: z.string().regex(/^\d{3,6}$/, "Choose your bank."),
     accountNumber: z.string().trim().regex(/^\d{10}$/, "Enter your 10-digit account number."),
@@ -84,7 +84,7 @@ export async function registerPayoutAction(formData: FormData) {
 
 export async function verifyBusinessAction(formData: FormData) {
   const user = await requireUser();
-  if (!sandboxFeatures().prembly) return actionError("Business verification isn't available yet.");
+  if (!sandboxFeatures(user).prembly) return actionError("Business verification isn't available yet.");
   const input = z.object({
     organisationId: z.string().min(1),
     rcNumber: z.string().trim().regex(/^[A-Za-z0-9]{1,20}$/, "Enter the RC or BN number without spaces."),

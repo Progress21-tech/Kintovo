@@ -16,7 +16,7 @@ const PATH = "/workspace/operations/collections";
 async function requireFinance() {
   const user = await requireUser();
   if (!["ADMIN", "FINANCE"].includes(user.platformRole)) redirect("/workspace");
-  if (!sandboxFeatures().paystack) return actionError("Paystack sandbox isn't enabled in this environment.");
+  if (!sandboxFeatures(user).paystack) return actionError("Paystack sandbox isn't enabled in this environment.");
   return user;
 }
 

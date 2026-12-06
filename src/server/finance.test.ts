@@ -239,13 +239,52 @@ describe("Stage 5B sandbox helpers (pure)", () => {
 });
 
 describe("Stage 5B sandbox screens (pure)", () => {
-  test("sandbox features are always off in production, whatever the flags say", async () => {
-    const { sandboxFeatures } = await import("./finance/sandbox");
+  test("sandbox features are off in production unless the production sandbox is on, and then only for named testers", async () => {
+    const { sandboxFeatures, sandboxProviders, isSandboxTester } = await import("./finance/sandbox");
+    const { sandboxCallsAllowed } = await import("./finance/escrow-provider");
+    const env = (e: Record<string, string>) => e as unknown as NodeJS.ProcessEnv;
     const on = { PAYSTACK_SANDBOX_ENABLED: "true", PREMBLY_SANDBOX_ENABLED: "true", PAYSTACK_SUBACCOUNTS_ENABLED: "true" };
-    assert.deepEqual(sandboxFeatures({ ...on } as unknown as NodeJS.ProcessEnv), { paystack: true, prembly: true, subaccounts: true, any: true });
-    assert.deepEqual(sandboxFeatures({ ...on, VERCEL_ENV: "production" } as unknown as NodeJS.ProcessEnv), { paystack: false, prembly: false, subaccounts: false, any: false });
-    assert.deepEqual(sandboxFeatures({ ...on, NODE_ENV: "production" } as unknown as NodeJS.ProcessEnv), { paystack: false, prembly: false, subaccounts: false, any: false });
-    assert.equal(sandboxFeatures({} as unknown as NodeJS.ProcessEnv).any, false, "off unless switched on");
+    const all = { paystack: true, prembly: true, subaccounts: true, any: true }, none = { paystack: false, prembly: false, subaccounts: false, any: false };
+    const tester = { email: "Tester@Kintovo.test" }, stranger = { email: "real.person@example.com" };
+    assert.deepEqual(sandboxFeatures(stranger, env(on)), all, "outside production everyone may test");
+    assert.deepEqual(sandboxFeatures(tester, env({ ...on, VERCEL_ENV: "production", SANDBOX_TESTER_EMAILS: "tester@kintovo.test" })), none, "production without the switch: off for everyone");
+    assert.deepEqual(sandboxFeatures(tester, env({ ...on, NODE_ENV: "production" })), none);
+    assert.equal(sandboxFeatures(null, env({})).any, false, "off unless switched on");
+    const prod = env({ ...on, VERCEL_ENV: "production", KINTOVO_PRODUCTION_SANDBOX: "true", SANDBOX_TESTER_EMAILS: " tester@kintovo.test , second@kintovo.test" });
+    assert.deepEqual(sandboxFeatures(tester, prod), all, "a named tester (case-insensitive) sees the sandbox");
+    assert.deepEqual(sandboxFeatures(stranger, prod), none, "a real user never does");
+    assert.deepEqual(sandboxFeatures(null, prod), none);
+    assert.deepEqual(sandboxFeatures({ email: null }, prod), none);
+    assert.deepEqual(sandboxProviders(prod), all, "jobs and webhooks run for the testers' records");
+    assert.equal(sandboxCallsAllowed(prod), true);
+    assert.equal(sandboxCallsAllowed(env({ ...on, VERCEL_ENV: "production" })), false);
+    assert.equal(sandboxCallsAllowed(env({ KINTOVO_PRODUCTION_SANDBOX: "true", VERCEL_ENV: "preview" })), true, "the switch only matters in production");
+    assert.equal(isSandboxTester(tester, env({ ...on, VERCEL_ENV: "production", KINTOVO_PRODUCTION_SANDBOX: "true" })), false, "no list: nobody");
+  });
+
+  test("production sandbox: SANDBOX verifications count only while the switch is on", async () => {
+    const { effectiveStatus } = await import("./finance/verification");
+    const sandboxResult = { status: "VERIFIED" as const, environment: "SANDBOX" as const };
+    assert.equal(effectiveStatus(sandboxResult, new Date(), true), "NOT_STARTED", "strict production ignores sandbox results");
+    assert.equal(effectiveStatus(sandboxResult, new Date(), false), "VERIFIED");
+  });
+
+  test("production sandbox: payment settings apply only when every party is a named tester", async () => {
+    const { inSandboxPaymentScope } = await import("./finance/sandbox");
+    const env = (e: Record<string, string>) => e as unknown as NodeJS.ProcessEnv;
+    const emails: Record<string, string> = { pro: "pro@kintovo.test", real: "real@example.com", owner: "owner@kintovo.test", member: "member@example.com" };
+    const orgs: Record<string, string[]> = { testOrg: ["owner"], mixedOrg: ["owner", "member"], emptyOrg: [] };
+    const reader = {
+      user: { findUnique: async (a: { where: { id: string } }) => ({ email: emails[a.where.id] ?? null }) },
+      organisationMembership: { findMany: async (a: { where: { organisationId: string } }) => (orgs[a.where.organisationId] ?? []).map((id) => ({ user: { email: emails[id] } })) },
+    };
+    const prod = env({ VERCEL_ENV: "production", KINTOVO_PRODUCTION_SANDBOX: "true", SANDBOX_TESTER_EMAILS: "pro@kintovo.test,owner@kintovo.test" });
+    assert.equal(await inSandboxPaymentScope(reader, { organisationId: "testOrg", professionalUserId: "pro" }, prod), true);
+    assert.equal(await inSandboxPaymentScope(reader, { organisationId: "testOrg", professionalUserId: "real" }, prod), false, "a real professional");
+    assert.equal(await inSandboxPaymentScope(reader, { organisationId: "mixedOrg", professionalUserId: "pro" }, prod), false, "a business with a real member");
+    assert.equal(await inSandboxPaymentScope(reader, { organisationId: "emptyOrg", professionalUserId: "pro" }, prod), false);
+    assert.equal(await inSandboxPaymentScope(reader, { organisationId: "mixedOrg", professionalUserId: "real" }, env({ VERCEL_ENV: "preview" })), true, "outside production: unchanged");
+    assert.equal(await inSandboxPaymentScope(reader, { organisationId: "mixedOrg", professionalUserId: "real" }, env({ VERCEL_ENV: "production" })), true, "production without the switch: the real settings apply as before");
   });
 
   test("naira amounts are shown exactly from kobo", async () => {

@@ -16,7 +16,7 @@ export default async function PaymentReturnPage({ searchParams }: { searchParams
   const reference = (params.reference ?? params.trxref ?? "").slice(0, 200);
   const back = <Link className="button button-secondary" href="/workspace/payments">Back to payments</Link>;
   const page = (title: string, body: string, tone: "form-success" | "notice" | "form-alert") => <main className="app-main"><PageHeader eyebrow="Payments" title={title} action={<span className="status-pill amber">Paystack sandbox</span>} /><section className="panel"><div className="panel-content"><p className={tone}>{body}</p>{back}</div></section></main>;
-  if (!sandboxFeatures().paystack) return page("Payments aren't available yet", "Milestone payments open when payments launch.", "notice");
+  if (!sandboxFeatures(user).paystack) return page("Payments aren't available yet", "Milestone payments open when payments launch.", "notice");
   const attempt = reference ? await db.paymentAttempt.findUnique({ where: { reference }, include: { funding: { select: { organisationId: true } } } }) : null;
   const member = attempt ? await db.organisationMembership.findFirst({ where: { organisationId: attempt.funding.organisationId, userId: user.id }, select: { id: true } }) : null;
   if (!attempt || !member) return page("Payment not found", "We couldn't find this payment. Check the Payments page for its status.", "form-alert");

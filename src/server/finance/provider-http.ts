@@ -1,5 +1,5 @@
 import { db } from "@/server/db";
-import { isProductionDeployment } from "@/server/finance/escrow-provider";
+import { sandboxCallsAllowed } from "@/server/finance/escrow-provider";
 
 /**
  * Shared HTTP layer for external financial and identity providers (Stage 5B, sandbox only).
@@ -8,7 +8,8 @@ import { isProductionDeployment } from "@/server/finance/escrow-provider";
  * - Every call is written to ProviderCallLog: provider, operation, method, path WITHOUT the query
  *   string, our reference, HTTP status, outcome and duration. Never a request or response body,
  *   never a header, never a secret, never personal data.
- * - Sandbox guard: a provider client refuses to run in a production deployment, and refuses any
+ * - Sandbox guard: a provider client refuses to run in a production deployment (unless
+ *   KINTOVO_PRODUCTION_SANDBOX=true, founder decision of 6 December 2026), and refuses any
  *   credential that is not a test credential. Live use needs a separate founder approval.
  */
 export type Environment = "SANDBOX" | "LIVE";
@@ -30,11 +31,12 @@ export class ProviderRejectedError extends Error {
 }
 
 /**
- * Refuses to build a provider client unless this is a sandbox: not a production deployment,
+ * Refuses to build a provider client unless this is a sandbox: not a production deployment (or
+ * the production sandbox is on),
  * explicitly enabled, and the key has the provider's documented test prefix.
  */
 export function assertSandboxCredentials(input: { provider: string; enabled: boolean; key: string | undefined; testPrefix: string; livePrefixes: string[] }) {
-  if (isProductionDeployment()) throw new ProviderConfigError(`${input.provider} sandbox integration is disabled in production. Live use needs a separate founder approval.`);
+  if (!sandboxCallsAllowed()) throw new ProviderConfigError(`${input.provider} sandbox integration is disabled in production (KINTOVO_PRODUCTION_SANDBOX is off). Live use needs a separate founder approval.`);
   if (!input.enabled) throw new ProviderConfigError(`${input.provider} sandbox integration is not enabled.`);
   const key = input.key ?? "";
   if (input.livePrefixes.some((prefix) => key.startsWith(prefix))) throw new ProviderConfigError(`${input.provider}: a LIVE key was supplied. Only sandbox (test) keys are allowed at this stage.`);
@@ -76,7 +78,7 @@ async function logCall(input: CallInput, entry: { httpStatus?: number; outcome: 
  * interpret (`acceptStatuses`); throws the classified errors otherwise.
  */
 export async function providerCall(input: CallInput, options: { acceptStatuses?: number[] } = {}): Promise<CallResult> {
-  if (input.environment === "SANDBOX" && isProductionDeployment()) throw new ProviderConfigError(`${input.provider} sandbox calls are refused in production.`);
+  if (input.environment === "SANDBOX" && !sandboxCallsAllowed()) throw new ProviderConfigError(`${input.provider} sandbox calls are refused in production.`);
   const url = new URL(input.path, input.baseUrl);
   for (const [name, value] of Object.entries(input.query ?? {})) if (value !== undefined) url.searchParams.set(name, String(value));
   const started = Date.now();
