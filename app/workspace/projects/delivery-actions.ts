@@ -9,7 +9,6 @@ import { db } from "@/server/db";
 import { canApproveSpend, canManageProjects } from "@/server/permissions";
 import { getProjectAccess } from "@/server/project-access";
 import { canProposeSettlement, canRequestRevision, canTransitionMilestone, canTransitionTask, validateSettlementAmount, type MilestoneState, type TaskState } from "@/server/workflow";
-import { processCompensationNow, queueCompensation } from "@/server/outbox-handlers";
 import { kickOutbox } from "@/server/outbox";
 import { onMilestoneApproved, onMilestoneDisputed, onPartialSettlement } from "@/server/finance/funding";
 import { canStartFundedWork } from "@/server/finance/funding-state";
@@ -191,7 +190,7 @@ export async function reviewMilestone(formData: FormData) {
   const note = nextStatus === "REVISION_REQUESTED"
     ? `Revision ${milestone.revisionCount + 1} of ${milestone.revisionAllowance}. ${input.data.criterion ? `Acceptance criterion: ${input.data.criterion}. ` : ""}Requested changes: ${input.data.note}${revisionDueAt ? ` Revised delivery due ${revisionDueAt.toLocaleDateString("en-NG")}.` : ""}`
     : input.data.note;
-  let pagaObligationId: string | null = null; let escrowOutboxKey: string | null = null;
+  let escrowOutboxKey: string | null = null;
   const agreement = milestone.sourceAgreementId ? await db.agreement.findUnique({ where: { id: milestone.sourceAgreementId }, select: { id: true, version: true } }) : null;
   await db.$transaction(async (tx) => {
     const claimed = await tx.milestone.updateMany({ where: { id: milestone.id, status: milestone.status }, data: { status: "IN_REVIEW" } });
@@ -203,10 +202,8 @@ export async function reviewMilestone(formData: FormData) {
       const existingObligation = await tx.compensationObligation.findUnique({ where: { milestoneId: milestone.id }, select: { id: true } });
       if (!existingObligation) {
         const feeMinor = milestone.platformFeeBps !== null && milestone.amountMinor !== null ? applyBpsHalfUp(milestone.amountMinor, milestone.platformFeeBps) : null;
-        const obligation = await tx.compensationObligation.create({ data: { reference: `MILESTONE-${milestone.id}`, projectId: milestone.project.id, milestoneId: milestone.id, recipientId: milestone.assignedProfile.userId, createdById: user.id, amount: milestone.amount, currency: milestone.currency, provider: "PAGA", simulated: false, platformFeeBps: milestone.platformFeeBps, platformFeeMinor: feeMinor, feeSnapshotSource: milestone.feeSnapshotSource } });
+        const obligation = await tx.compensationObligation.create({ data: { reference: `MILESTONE-${milestone.id}`, projectId: milestone.project.id, milestoneId: milestone.id, recipientId: milestone.assignedProfile.userId, createdById: user.id, amount: milestone.amount, currency: milestone.currency, provider: "MANUAL", simulated: false, platformFeeBps: milestone.platformFeeBps, platformFeeMinor: feeMinor, feeSnapshotSource: milestone.feeSnapshotSource } });
         await tx.ledgerEntry.create({ data: { obligationId: obligation.id, kind: "EARNED_ON_APPROVAL", amount: obligation.amount, currency: obligation.currency, simulated: false, providerEventId: `approval:${milestone.id}` } });
-        pagaObligationId = obligation.id;
-        await queueCompensation(tx, obligation.id);
       }
     }
     if (nextStatus === "APPROVED") { const instruction = await onMilestoneApproved(tx, milestone.id, user.id); escrowOutboxKey = instruction.outboxKey ?? null; }
@@ -216,11 +213,8 @@ export async function reviewMilestone(formData: FormData) {
     if (nextStatus === "APPROVED") await emitAutomationEvent(tx, { type: "milestone.approved", aggregateId: milestone.id, data: { projectId: milestone.project.id, milestoneId: milestone.id, amount: milestone.amount, currency: milestone.currency } });
     if (milestone.assignedProfile) await notify(tx, { userId: milestone.assignedProfile.userId, category: nextStatus === "DISPUTED" ? "DISPUTE" : "MILESTONE", title: `Milestone ${nextStatus.replaceAll("_", " ").toLowerCase()}: ${milestone.title}`, body: note, href: `/workspace/projects/${milestone.project.id}#milestone-${milestone.id}` });
   });
-  if (nextStatus === "APPROVED" && pagaObligationId) await processCompensationNow(pagaObligationId);
   if (escrowOutboxKey) kickOutbox(escrowOutboxKey);
   scheduleNotificationEmails();
-  revalidatePath("/workspace/earnings");
-  revalidatePath("/workspace/funding");
   revalidatePath("/workspace/operations/finance");
   refreshProject(milestone.project.id);
 }
@@ -259,7 +253,7 @@ export async function respondPartialSettlement(formData: FormData) {
   const isProfessional = milestone.assignedProfile?.userId === user.id;
   if (input.data.decision === "WITHDRAWN" ? proposal.proposedById !== user.id : !isProfessional) return actionError("You cannot respond to this settlement proposal.");
   if (input.data.decision === "ACCEPTED" && !canProposeSettlement(milestone.status as MilestoneState)) return actionError("This milestone can no longer be settled.");
-  let pagaObligationId: string | null = null; let settlementOutboxKey: string | null = null;
+  let settlementOutboxKey: string | null = null;
   await db.$transaction(async (tx) => {
     const claimed = await tx.milestoneSettlementProposal.updateMany({ where: { id: proposal.id, status: "PENDING" }, data: { status: input.data.decision, respondedById: user.id, responseNote: input.data.responseNote || null, respondedAt: new Date() } });
     if (!claimed.count) return;
@@ -267,10 +261,8 @@ export async function respondPartialSettlement(formData: FormData) {
       await tx.milestone.update({ where: { id: milestone.id }, data: { status: "APPROVED" } });
       await tx.milestoneEvent.create({ data: { milestoneId: milestone.id, actorId: user.id, fromStatus: milestone.status, toStatus: "APPROVED", note: `Partial settlement accepted: ${proposal.currency} ${proposal.amount.toLocaleString("en-NG")} of the agreed ${milestone.amount.toLocaleString("en-NG")}.` } });
       if (!await tx.compensationObligation.findUnique({ where: { milestoneId: milestone.id }, select: { id: true } })) {
-        const obligation = await tx.compensationObligation.create({ data: { reference: `MILESTONE-${milestone.id}`, projectId: milestone.project.id, milestoneId: milestone.id, recipientId: user.id, createdById: proposal.proposedById, amount: proposal.amount, currency: proposal.currency, provider: "PAGA", simulated: false } });
+        const obligation = await tx.compensationObligation.create({ data: { reference: `MILESTONE-${milestone.id}`, projectId: milestone.project.id, milestoneId: milestone.id, recipientId: user.id, createdById: proposal.proposedById, amount: proposal.amount, currency: proposal.currency, provider: "MANUAL", simulated: false } });
         await tx.ledgerEntry.create({ data: { obligationId: obligation.id, kind: "PARTIAL_SETTLEMENT", amount: proposal.amount, currency: proposal.currency, simulated: false, providerEventId: `settlement:${proposal.id}` } });
-        pagaObligationId = obligation.id;
-        await queueCompensation(tx, obligation.id);
       }
       const split = await onPartialSettlement(tx, milestone.id, wholeToMinor(proposal.amount, proposal.currency), user.id);
       settlementOutboxKey = split.outboxKey ?? null;
@@ -285,10 +277,8 @@ export async function respondPartialSettlement(formData: FormData) {
     const recipient = input.data.decision === "WITHDRAWN" ? milestone.assignedProfile?.userId : proposal.proposedById;
     if (recipient) await notify(tx, { userId: recipient, category: "MILESTONE", title: `Partial settlement ${input.data.decision.toLowerCase()}`, body: `“${milestone.title}” · ${proposal.currency} ${proposal.amount.toLocaleString("en-NG")}${input.data.responseNote ? ` — ${input.data.responseNote}` : ""}`, href: `/workspace/projects/${milestone.project.id}#milestone-${milestone.id}` });
   });
-  if (pagaObligationId) await processCompensationNow(pagaObligationId);
   if (settlementOutboxKey) kickOutbox(settlementOutboxKey);
   scheduleNotificationEmails();
-  revalidatePath("/workspace/earnings");
   refreshProject(milestone.project.id);
 }
 

@@ -37,48 +37,30 @@ describe("ledger posting rules", () => {
 
 describe("ledger projection and reconciliation (database)", { skip: !enabled && "DATABASE_URL is not set" }, () => {
   let db: typeof import("./db").db;
-  const ids = { users: [] as string[], accounts: [] as string[], obligation: "", transfer: "" };
+  const ids = { users: [] as string[], obligation: "" };
 
   before(async () => {
     ({ db } = await import("./db"));
     const [payer, recipient] = await Promise.all(["payer", "recipient"].map((name) => db.user.create({ data: { name, email: `${run}-${name}@example.test`, passwordHash: "x" } })));
     ids.users = [payer.id, recipient.id];
-    const [payerAccount, recipientAccount] = await Promise.all([payer, recipient].map((user, i) => db.pagaAccount.create({ data: { userId: user.id, accountReference: `${run}-acct-${i}`, provisioningReference: `${run}-prov-${i}`, status: "ACTIVE" } })));
-    ids.accounts = [payerAccount.id, recipientAccount.id];
-    const obligation = await db.compensationObligation.create({ data: { reference: `${run}-obl`, recipientId: recipient.id, createdById: payer.id, amount: 1000, currency: "NGN", status: "PROVIDER_CONFIRMED_PAID", provider: "PAGA", simulated: false } });
+    const obligation = await db.compensationObligation.create({ data: { reference: `${run}-obl`, recipientId: recipient.id, createdById: payer.id, amount: 1000, currency: "NGN", status: "PENDING", provider: "MANUAL", simulated: false } });
     ids.obligation = obligation.id;
-    const transfer = await db.pagaCompensationTransfer.create({ data: { obligationId: obligation.id, sourceAccountId: payerAccount.id, destinationAccountId: recipientAccount.id, referenceNumber: `${run}-trf`, amountMinor: BigInt(100000), completedAt: new Date() } });
-    ids.transfer = transfer.id;
-    // Paga reports: the payer funded 5,000 NGN, then the transfer's source-side debit (covered by the settlement rule).
-    await db.pagaAccountLedgerEntry.createMany({ data: [
-      { accountId: payerAccount.id, reference: `${run}-fund`, direction: "CREDIT", kind: "PROVIDER_FUNDING", amountMinor: BigInt(500000), currency: "NGN" },
-      { accountId: payerAccount.id, reference: `${run}-trf`, direction: "DEBIT", kind: "ADJUSTMENT", amountMinor: BigInt(100000), currency: "NGN" },
-    ] });
-    await db.pagaAccount.update({ where: { id: payerAccount.id }, data: { lastBalanceMinor: BigInt(400000), lastBalanceSyncedAt: new Date() } });
   });
 
   after(async () => {
-    const entries = await db.pagaAccountLedgerEntry.findMany({ where: { accountId: { in: ids.accounts } }, select: { id: true } });
-    await db.journalEntry.deleteMany({ where: { sourceId: { in: [ids.obligation, ...entries.map((entry) => entry.id)] } } });
+    await db.journalEntry.deleteMany({ where: { sourceId: ids.obligation } });
     await db.ledgerAccount.deleteMany({ where: { ownerId: { in: ids.users } } });
-    await db.pagaAccountLedgerEntry.deleteMany({ where: { accountId: { in: ids.accounts } } });
-    await db.pagaCompensationTransfer.deleteMany({ where: { id: ids.transfer } });
     await db.compensationObligation.deleteMany({ where: { id: ids.obligation } });
-    await db.pagaAccount.deleteMany({ where: { id: { in: ids.accounts } } });
     await db.user.deleteMany({ where: { id: { in: ids.users } } });
   });
 
-  test("projects obligations, settlements and wallet movements once, with the right balances", async () => {
+  test("projects a live obligation once, as an expense and a payable", async () => {
     const { projectLedger } = await import("./ledger-projector");
     const { accountBalance } = await import("./ledger");
     await projectLedger();
     const payer = { type: "USER" as const, id: ids.users[0] };
-    const recipient = { type: "USER" as const, id: ids.users[1] };
     assert.equal(await accountBalance(payer, "COMPENSATION_EXPENSE", "NGN"), BigInt(100000));
-    assert.equal(await accountBalance(payer, "COMPENSATION_PAYABLE", "NGN"), BigInt(0), "recognised and settled");
-    assert.equal(await accountBalance(payer, "PAGA_WALLET", "NGN"), BigInt(400000), "funded 5,000 then paid 1,000 (the transfer's Paga entry is not counted twice)");
-    assert.equal(await accountBalance(recipient, "PAGA_WALLET", "NGN"), BigInt(100000));
-    assert.equal(await accountBalance(recipient, "COMPENSATION_INCOME", "NGN"), BigInt(-100000));
+    assert.equal(await accountBalance(payer, "COMPENSATION_PAYABLE", "NGN"), BigInt(-100000), "owed until settled");
     const entries = await db.journalEntry.count({ where: { sourceId: ids.obligation } });
     await projectLedger();
     assert.equal(await db.journalEntry.count({ where: { sourceId: ids.obligation } }), entries, "a second run posts nothing new");
@@ -86,11 +68,11 @@ describe("ledger projection and reconciliation (database)", { skip: !enabled && 
 
   test("reconciliation agrees with the payment records, and flags a disagreement", async () => {
     const { reconcileLedger } = await import("./ledger-projector");
-    const mine = <T extends { detail: string }>(issues: T[]) => issues.filter((issue) => ids.users.some((id) => issue.detail.includes(id)) || ids.accounts.some((id) => issue.detail.includes(id)));
+    const mine = <T extends { detail: string }>(issues: T[]) => issues.filter((issue) => ids.users.some((id) => issue.detail.includes(id)));
     assert.deepEqual(mine((await reconcileLedger()).issues), []);
-    await db.pagaAccount.update({ where: { id: ids.accounts[0] }, data: { lastBalanceMinor: BigInt(399000) } });
+    await db.compensationObligation.update({ where: { id: ids.obligation }, data: { amount: 2000 } });
     const flagged = mine((await reconcileLedger()).issues);
     assert.equal(flagged.length, 1);
-    assert.equal(flagged[0].kind, "WALLET_MISMATCH");
+    assert.equal(flagged[0].kind, "PAYABLE_MISMATCH");
   });
 });

@@ -10,8 +10,7 @@ import { db } from "@/server/db";
 import { sendAccountEmail } from "@/server/email";
 import { consumeRateLimit, rateLimitKey } from "@/server/rate-limit";
 import { privacyVersion, termsVersion } from "@/server/policies";
-import { enqueue, kickOutbox } from "@/server/outbox";
-import { OUTBOX_TYPES, outboxKeys } from "@/server/outbox-handlers";
+import { kickOutbox } from "@/server/outbox";
 import { emitAutomationEvent } from "@/server/automation";
 import { reportError } from "@/server/ops";
 import { absoluteUrl } from "@/lib/app-url";
@@ -86,7 +85,6 @@ export async function registerAccount(_state: { error?: string; success?: string
   const tokenHash = createHash("sha256").update(token).digest("hex");
   const passwordHash = await bcrypt.hash(parsed.data.password, 12);
   const acceptedAt = new Date();
-  let createdOrganisationId: string | null = null;
   try {
     await db.$transaction(async (tx) => {
       const user = await tx.user.create({ data: { name: parsed.data.name, email: parsed.data.email, passwordHash, termsAcceptedAt: acceptedAt, termsVersion, privacyAcceptedAt: acceptedAt, privacyVersion } });
@@ -96,7 +94,6 @@ export async function registerAccount(_state: { error?: string; success?: string
           industry: parsed.data.industry || null, model: parsed.data.model || null,
           product: parsed.data.product || null, location: parsed.data.location || null,
         } });
-        createdOrganisationId = organisation.id;
         await tx.organisationMembership.create({ data: { organisationId: organisation.id, userId: user.id, role: "OWNER" } });
       } else if (parsed.data.context === "SPECIALIST") {
         await tx.professionalProfile.create({ data: { userId: user.id, categories: [], skills: [], languages: ["English"] } });
@@ -105,10 +102,6 @@ export async function registerAccount(_state: { error?: string; success?: string
       }
       await tx.verificationToken.create({ data: { identifier: parsed.data.email, token: tokenHash, purpose: "email_verification", expires: new Date(Date.now() + 1000 * 60 * 60 * 24) } });
       await tx.auditLog.create({ data: { actorId: user.id, action: "ACCOUNT_CREATED", entityType: "User", entityId: user.id, metadata: { termsVersion, privacyVersion } } });
-      // Paga account provisioning is queued in the same transaction and retried by the outbox
-      // if Paga is slow or unavailable, so sign-up never waits on the payment provider.
-      const provision = createdOrganisationId ? { kind: "organisation" as const, id: createdOrganisationId } : { kind: "user" as const, id: user.id };
-      await enqueue(tx, { type: OUTBOX_TYPES.pagaProvision, idempotencyKey: outboxKeys.provision(provision.kind, provision.id), payload: provision });
       await emitAutomationEvent(tx, { type: "user.registered", aggregateId: user.id, data: { userId: user.id, accountType: parsed.data.context } });
     });
     kickOutbox();

@@ -1,5 +1,4 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { getPagaBankTransferStatus, getPagaConfiguration, getPagaOperationStatus } from "@/server/paga";
 
 /**
  * Provider-independent payment boundary.
@@ -56,34 +55,6 @@ export class MockPaymentAdapter implements PaymentProviderAdapter {
   }
 }
 
-function mapPagaStatus(response: Record<string, unknown>): TransactionState {
-  const code = String(response.responseCode ?? response.statusCode ?? "");
-  if (code === "0") return typeof response.reversalId === "string" && response.reversalId ? "REVERSED" : "SUCCEEDED";
-  if (code === "1") return "PENDING";
-  if (["-2", "-3", "114", "115", "121"].includes(code)) return "FAILED";
-  return "UNKNOWN";
-}
-
-/**
- * Paga Sandbox status adapter. Collection and payout initiation stay in the existing
- * audited Paga workflows (funding, compensation transfers, Finance-reviewed payouts);
- * this adapter exposes status retrieval and reconciliation through the common interface.
- */
-export class PagaStatusAdapter implements PaymentProviderAdapter {
-  readonly name = "PAGA";
-  status(): ProviderStatus {
-    const configured = process.env.PAGA_ENABLE_SANDBOX === "true" && Boolean(process.env.PAGA_SANDBOX_SECRET_KEY);
-    return configured ? { kind: "SANDBOX", label: "Paga Sandbox — test funds only" } : { kind: "DISABLED", label: "Paga Sandbox is not configured" };
-  }
-  supports(operation: ProviderOperation) { return ["transactionStatus", "payoutStatus", "webhook", "reconciliation"].includes(operation); }
-  private ensure() { if (this.status().kind !== "SANDBOX") throw new Error("Paga Sandbox is not configured."); getPagaConfiguration(); }
-  async collect(): Promise<TransactionResult> { throw new ProviderNotApprovedError(this.name, "collection"); }
-  async payout(): Promise<TransactionResult> { throw new ProviderNotApprovedError(this.name, "payout"); }
-  async refund(): Promise<TransactionResult> { throw new ProviderNotApprovedError(this.name, "refund"); }
-  async transactionStatus(reference: string) { this.ensure(); const raw = await getPagaOperationStatus(reference) as Record<string, unknown>; return { state: mapPagaStatus(raw), providerReference: reference, simulated: false, raw }; }
-  async payoutStatus(reference: string) { this.ensure(); const raw = await getPagaBankTransferStatus(reference) as Record<string, unknown>; return { state: mapPagaStatus(raw), providerReference: reference, simulated: false, raw }; }
-}
-
 /**
  * Busha evaluation adapter. Busha (including its Pledges API) is a technical
  * candidate only: Kintovo has no approval for its marketplace, milestone-funding,
@@ -105,10 +76,9 @@ export class BushaEvaluationAdapter implements PaymentProviderAdapter {
 export function getPaymentProvider(name: string): PaymentProviderAdapter {
   switch (name.toUpperCase()) {
     case "MOCK": return new MockPaymentAdapter();
-    case "PAGA": return new PagaStatusAdapter();
     case "BUSHA": return new BushaEvaluationAdapter();
     default: throw new Error(`Unknown payment provider: ${name}`);
   }
 }
 
-export const evaluatedProviders = ["MOCK", "PAGA", "BUSHA"] as const;
+export const evaluatedProviders = ["MOCK", "BUSHA"] as const;

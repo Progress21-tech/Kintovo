@@ -2,7 +2,6 @@ import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { PageHeader } from "@/components/PageHeader";
 import { formatNaira, sandboxFeatures } from "@/server/finance/sandbox";
-import { pagaWalletVisible } from "@/server/paga-legacy";
 import { checkPaymentAction, payMilestoneAction } from "./actions";
 
 const FUNDING_LABEL: Record<string, string> = { NOT_FUNDED: "Not yet approved", DUE: "Due: ready to pay", PAYMENT_INITIATED: "Payment started", PAYMENT_FAILED: "Payment didn't go through", COLLECTED: "Paid", PAID_TO_PROFESSIONAL: "Paid out", ON_HOLD_DISPUTE: "On hold: dispute open", REFUND_REQUESTED: "Refund in progress", REFUNDED: "Refunded", CHARGED_BACK: "Charged back", CANCELLED: "Cancelled" };
@@ -13,7 +12,6 @@ export default async function PaymentsPage() {
   const projects = memberships.length ? await db.project.findMany({ where: { organisationId: { in: memberships.map((item) => item.organisationId) } }, select: { id: true } }) : [];
   const accessibleProjectIds = projects.map((project) => project.id);
   const features = sandboxFeatures(user);
-  const pagaWallet = pagaWalletVisible();
   const canPay = memberships.length ? await db.organisationMembership.findMany({ where: { userId: user.id, OR: [{ role: { in: ["OWNER", "ADMIN"] } }, { canApproveSpend: true }] }, select: { organisationId: true } }) : [];
   const payableOrgs = new Set(canPay.map((m) => m.organisationId));
   const fundings = features.paystack && memberships.length ? await db.milestoneFunding.findMany({
@@ -22,7 +20,7 @@ export default async function PaymentsPage() {
     orderBy: { statusChangedAt: "desc" }, take: 100,
   }) : [];
   const obligations = await db.compensationObligation.findMany({ where: { OR: [{ recipientId: user.id }, { createdById: user.id }, ...(accessibleProjectIds.length ? [{ projectId: { in: accessibleProjectIds } }] : [])] }, include: { ledgerEntries: { orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "desc" }, take: 200 });
-  return <main className="app-main"><PageHeader eyebrow="Financial records" title="Payments" description="View payment obligations and ledger entries linked to approved work." action={<span className="status-pill amber">{features.paystack ? "Paystack sandbox · test only" : pagaWallet ? "Paga Sandbox only" : "Not live yet"}</span>} />
+  return <main className="app-main"><PageHeader eyebrow="Financial records" title="Payments" description="View payment obligations and ledger entries linked to approved work." action={<span className="status-pill amber">{features.paystack ? "Paystack sandbox · test only" : "Not live yet"}</span>} />
     {features.paystack && <section className="review-list"><h2 className="section-subhead">Milestone payments <span className="status-pill amber">Paystack sandbox · test cards only</span></h2>
       {fundings.length ? fundings.map((item) => {
         const attempt = item.paymentAttempts[0];
@@ -52,7 +50,7 @@ export default async function PaymentsPage() {
     </section>}
     {obligations.length ? <div className="review-list"><h2 className="section-subhead">Earlier payment records</h2>{obligations.map((item) => {
       const providerLabel = item.simulated ? "Simulated record" : item.status === "PROVIDER_CONFIRMED_PAID" ? "Provider-confirmed settlement" : "Awaiting provider confirmation";
-      return <article className="panel" key={item.id}><div className="panel-header"><div><h2>{item.reference}</h2><span className="field-note">{pagaWallet ? `${item.provider} · ` : ""}{providerLabel}</span></div><span className={`status-pill ${item.status === "SIMULATED_PAID" || item.status === "PROVIDER_CONFIRMED_PAID" ? "green" : "amber"}`}>{item.status.replaceAll("_", " ")}</span></div><div className="panel-content"><p><strong>{item.currency} {item.amount.toLocaleString("en-NG")}</strong> · Created {item.createdAt.toLocaleDateString("en-NG")}{item.paidAt ? ` · Recorded paid ${item.paidAt.toLocaleDateString("en-NG")}` : ""}</p>{item.failureReason && <p className="field-note">Record note: {item.failureReason}</p>}<ul className="review-history">{item.ledgerEntries.map((entry) => <li key={entry.id}><div><strong>{entry.kind.replaceAll("_", " ")}</strong><small>{entry.createdAt.toLocaleString("en-NG")} · {entry.providerEventId ?? "No provider event ID"}</small></div><span>{entry.currency} {entry.amount.toLocaleString("en-NG")}</span></li>)}</ul></div></article>;
+      return <article className="panel" key={item.id}><div className="panel-header"><div><h2>{item.reference}</h2><span className="field-note">{providerLabel}</span></div><span className={`status-pill ${item.status === "SIMULATED_PAID" || item.status === "PROVIDER_CONFIRMED_PAID" ? "green" : "amber"}`}>{item.status.replaceAll("_", " ")}</span></div><div className="panel-content"><p><strong>{item.currency} {item.amount.toLocaleString("en-NG")}</strong> · Created {item.createdAt.toLocaleDateString("en-NG")}{item.paidAt ? ` · Recorded paid ${item.paidAt.toLocaleDateString("en-NG")}` : ""}</p>{item.failureReason && <p className="field-note">Record note: {item.failureReason}</p>}<ul className="review-history">{item.ledgerEntries.map((entry) => <li key={entry.id}><div><strong>{entry.kind.replaceAll("_", " ")}</strong><small>{entry.createdAt.toLocaleString("en-NG")} · {entry.providerEventId ?? "No provider event ID"}</small></div><span>{entry.currency} {entry.amount.toLocaleString("en-NG")}</span></li>)}</ul></div></article>;
     })}</div> : features.paystack ? null : <section className="panel empty-state"><div><span className="empty-icon">◉</span><h3>No payment obligations</h3><p>Approved milestones create payment records for operations to reconcile. This obligation ledger is not a safeguarded escrow account.</p></div></section>}
-    <p className="legal-note">{pagaWallet ? "Paga Sandbox uses test funds and does not move real money." : "Payments are in testing and use test funds only; no real money moves."} Live processing is disabled. The payment obligation ledger records application activity; it does not provide escrow or conditional custody.</p></main>;
+    <p className="legal-note">Payments are in testing and use test funds only; no real money moves. Live processing is disabled. The payment obligation ledger records application activity; it does not provide escrow or conditional custody.</p></main>;
 }

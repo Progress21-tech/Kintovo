@@ -1,6 +1,5 @@
 import { isAuthorisedJobRequest } from "@/server/job-auth";
 import { processOutbox } from "@/server/outbox";
-import { enqueueRecoverySweep } from "@/server/outbox-handlers";
 import { cleanupUploadSessions } from "@/server/storage";
 import { purgeExpiredRecords } from "@/server/housekeeping";
 import { projectLedger } from "@/server/ledger-projector";
@@ -13,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Outbox job runner (ADR-004). Re-queues stuck Paga work, then processes due outbox events in
+ * Outbox job runner (ADR-004). Processes due outbox events in
  * batches for up to about 45 seconds. Called by Vercel Cron (see vercel.json; GET with
  * `Authorization: Bearer $CRON_SECRET`) or by any scheduler using JOB_SECRET (POST).
  *
@@ -25,7 +24,6 @@ async function run(request: Request) {
   try {
     const result = await runJob("outbox", async () => {
       const started = Date.now();
-      const sweep = await enqueueRecoverySweep();
       const totals = { claimed: 0, done: 0, retry: 0, dead: 0 };
       while (Date.now() - started < 45_000) {
         const batch = await processOutbox({ limit: 25 });
@@ -40,7 +38,7 @@ async function run(request: Request) {
       const providerEvents = await jobStep("outbox", "retryProviderEvents", async (): Promise<Record<string, unknown>> => sandboxProviders().any ? retryFailedProviderEvents(50) : { skipped: true });
       const collections = await jobStep("outbox", "reconcileCollections", async (): Promise<Record<string, unknown>> => { if (!sandboxProviders().paystack) return { skipped: true }; const r = await reconcileCollections({ from: new Date(Date.now() - 2 * 86_400_000), to: new Date() }); return { checked: r.checked, issues: r.issues.length }; });
       const outcome = [uploads, housekeeping, ledger, providerEvents, collections].some(stepFailed) ? "partial" as const : "ok" as const;
-      return { outcome, sweep, ...totals, uploads, housekeeping, ledger, providerEvents, collections };
+      return { outcome, ...totals, uploads, housekeeping, ledger, providerEvents, collections };
     });
     return Response.json(result);
   } catch {

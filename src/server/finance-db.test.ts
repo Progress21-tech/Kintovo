@@ -29,7 +29,6 @@ describe("Stage 5A financial foundation (database)", { skip: !enabled && "DATABA
 
   before(async () => {
     process.env.ESCROW_MOCK_WEBHOOK_SECRET = "stage5a-test-secret";
-    delete process.env.PAGA_LEGACY_WALLET_FLOW;
     // Any network request during these tests is a failure: Stage 5A must never call a provider.
     globalThis.fetch = (async () => { fetchCalls += 1; throw new Error("Network access is forbidden in Stage 5A tests."); }) as typeof fetch;
     ({ db } = await import("./db"));
@@ -334,13 +333,6 @@ describe("Stage 5A financial foundation (database)", { skip: !enabled && "DATABA
     assert.equal((await db.$transaction((tx) => funding.onMilestoneDisputed(tx, disputed.milestone.id, owner))).outcome, "QUEUED");
     assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: disputed.funding.id } })).status, "ON_HOLD_DISPUTE", "no payment request while disputed");
     await setSetting("payment_model", { model: "THIRD_PARTY_ESCROW" });
-  });
-
-  test("approval never queues a Paga wallet transfer unless the legacy flag is set", async () => {
-    const { queueCompensation, outboxKeys } = await import("./outbox-handlers");
-    const fake = `${run}-obligation`;
-    await queueCompensation(db, fake);
-    assert.equal(await db.outboxEvent.count({ where: { idempotencyKey: outboxKeys.compensation(fake) } }), 0);
   });
 
   test("5B pre-check: a repeated instruction key is a no-op, and PROCESSING is never taken as done", async () => {

@@ -41,7 +41,7 @@ export default async function SystemHealthPage() {
       </table></div></div>
     </section>)}
     <section className="panel" style={{ marginBottom: 16 }} id="outbox">
-      <div className="panel-header"><div><h2>Background tasks needing attention</h2><span className="field-note">Paga account setup, transfers, payouts and top-ups are retried automatically (1 min, 5 min, 30 min, 2 h, 12 h). Tasks that fail every retry stop here.</span></div></div>
+      <div className="panel-header"><div><h2>Background tasks needing attention</h2><span className="field-note">Background tasks (payment checks, refunds, automation events) are retried automatically (1 min, 5 min, 30 min, 2 h, 12 h). Tasks that fail every retry stop here.</span></div></div>
       <div className="panel-content">{tasks.length ? <div className="table-scroll"><table className="data-table">
         <thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Last error</th><th scope="col"><span className="sr-only">Action</span></th></tr></thead>
         <tbody>{tasks.map((task) => <tr key={task.id}>
