@@ -129,13 +129,17 @@ export class PaystackSandbox implements PaymentProcessorAdapter {
 
   private async paged<T>(operation: string, path: string, from: Date, to: Date, map: (row: Record<string, unknown>) => T) {
     const out: T[] = [];
-    for (let page = 1; page <= 20; page += 1) {
-      const result = await this.call(operation, "GET", path, { query: { from: from.toISOString(), to: to.toISOString(), perPage: 100, page } });
+    // Audit H7: the OpenAPI spec names the page size `per_page` for GET /transaction and
+    // `perPage` for GET /refund; both are sent. Paging continues until the reported page count
+    // (not until a short page), so a smaller default page size can't end it early.
+    for (let page = 1; page <= 50; page += 1) {
+      const result = await this.call(operation, "GET", path, { query: { from: from.toISOString(), to: to.toISOString(), per_page: 100, perPage: 100, page } });
       const rows = Array.isArray(result.json.data) ? result.json.data : [];
       out.push(...rows.map((row) => map(asRecord(row))));
       const meta = asRecord(result.json.meta);
-      const pageCount = Number(meta.pageCount ?? meta.page_count ?? 1);
-      if (rows.length < 100 || !Number.isFinite(pageCount) || page >= pageCount) break;
+      const pageCount = Number(meta.pageCount ?? meta.page_count ?? meta.total_pages);
+      if (rows.length === 0) break;
+      if (Number.isFinite(pageCount) && pageCount > 0 ? page >= pageCount : rows.length < 50) break;
     }
     return out;
   }

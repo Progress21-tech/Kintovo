@@ -32,6 +32,8 @@ class FakePaystack {
   down = false;
   /** Create the refund, then answer 503 (an uncertain outcome for the caller). */
   refundThenFail = false;
+  /** Simulates the refund list lagging behind (a refund that exists but isn't listed yet). */
+  hideRefunds = false;
   refundPosts = 0;
   accountName = "OKAFOR ADA LOVELACE";
   private nextId = 1000;
@@ -50,7 +52,12 @@ class FakePaystack {
     }
     let m = /^\/transaction\/verify\/(.+)$/.exec(path);
     if (method === "GET" && m) { const t = this.txns.get(decodeURIComponent(m[1])); return t ? ok(txnData(t)) : { status: 404, json: { status: false, message: "Transaction reference not found" } }; }
-    if (method === "GET" && path === "/transaction") return ok([...this.txns.values()].map(txnData), { pageCount: 1 });
+    if (method === "GET" && path === "/transaction") {
+      const size = Number(url.searchParams.get("per_page") ?? 50); // perPage is ignored, as in the spec
+      const page = Number(url.searchParams.get("page") ?? 1);
+      const all = [...this.txns.values()];
+      return ok(all.slice((page - 1) * size, page * size).map(txnData), { pageCount: Math.max(1, Math.ceil(all.length / size)), page });
+    }
     if (method === "POST" && path === "/refund") {
       this.refundPosts += 1;
       const t = this.txns.get(String(body.transaction));
@@ -62,7 +69,7 @@ class FakePaystack {
     }
     m = /^\/refund\/(\d+)$/.exec(path);
     if (method === "GET" && m) { const r = this.refunds.find((x) => x.id === Number(m![1])); return r ? ok(r) : { status: 404, json: { status: false, message: "Refund not found" } }; }
-    if (method === "GET" && path === "/refund") return ok(this.refunds, { pageCount: 1 });
+    if (method === "GET" && path === "/refund") return ok(this.hideRefunds ? [] : this.refunds, { pageCount: 1 });
     if (method === "GET" && path === "/bank/resolve") return ok({ account_number: url.searchParams.get("account_number"), account_name: this.accountName });
     if (method === "POST" && path === "/subaccount") return ok({ subaccount_code: `ACCT_${run}_${this.nextId++}`, business_name: body.business_name });
     return { status: 404, json: { status: false, message: "Not found" } };
@@ -77,7 +84,7 @@ class FakePrembly {
   sessionDown = false;
   calls = 0;
   person = { firstName: "Ada", lastName: "Okafor", middleName: "Lovelace" };
-  company = { company_name: "BRIGHTWORKS STUDIO LIMITED", company_status: "ACTIVE" };
+  company: Record<string, unknown> = { company_name: "BRIGHTWORKS STUDIO LIMITED", company_status: "ACTIVE", directors: [{ firstname: "BOLA", surname: "BUSINESS" }, { name: "TEMI ADE" }] };
   handle(url: URL, method: string): { status: number; json: unknown } {
     this.calls += 1;
     if (method === "GET") {
@@ -109,7 +116,7 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
   const foreignCalls: string[] = [];
   const started = new Date();
   const envBefore = { ...process.env };
-  const SETTINGS = ["payment_model", "platform_fee", "vat_on_platform_fee", "kyc_policy"];
+  const SETTINGS = ["payment_model", "platform_fee", "vat_on_platform_fee", "kyc_policy", "processor_fee_estimate"];
   const settingsBefore = new Map<string, unknown>();
   const ids = { users: [] as string[], orgs: [] as string[], projects: [] as string[], profiles: [] as string[], milestones: [] as string[], fundings: [] as string[] };
   let owner = "", pro = "", admin = "", org = "", project = "", profile = "";
@@ -154,7 +161,8 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     project = (await db.project.create({ data: { organisationId: org, createdById: owner, title: `${run} project`, status: "ACTIVE" } })).id; ids.projects.push(project);
     profile = (await db.professionalProfile.create({ data: { userId: pro, categories: [], skills: [], languages: [] } })).id; ids.profiles.push(profile);
     await setSetting("payment_model", { model: "PAY_AFTER_APPROVAL" });
-    await db.platformSetting.deleteMany({ where: { key: "kyc_policy" } });
+    await setSetting("kyc_policy", { requireFaceMatch: false });
+    await db.platformSetting.deleteMany({ where: { key: "processor_fee_estimate" } });
   });
 
   after(async () => {
@@ -253,25 +261,25 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     const bad = await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: "123" });
     assert.equal(bad.reasonCode, "BVN_FORMAT");
     prembly.queue(200, { status: false, response_code: "02", message: "Source unavailable" });
-    assert.deepEqual(Object.values(await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: TEST_BVN })).slice(0, 2), ["PENDING", "SOURCE_UNAVAILABLE"]);
+    assert.deepEqual(Object.values(await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: "22222222227" })).slice(0, 2), ["PENDING", "SOURCE_UNAVAILABLE"]);
     prembly.queue(503, { message: "down" });
-    assert.equal((await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: TEST_BVN })).reasonCode, "PROVIDER_UNAVAILABLE");
+    assert.equal((await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: "22222222227" })).reasonCode, "PROVIDER_UNAVAILABLE");
     prembly.queue(429, { status: false, message: "Request was throttled.", errors: { code: "throttled", wait_seconds: 42 } });
-    assert.equal((await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: TEST_BVN })).reasonCode, "PROVIDER_RATE_LIMITED");
+    assert.equal((await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: "22222222227" })).reasonCode, "PROVIDER_RATE_LIMITED");
     prembly.queue(400, { status: false, response_code: "04", message: "Wallet balance too low" });
-    assert.equal((await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: TEST_BVN })).reasonCode, "PROVIDER_BALANCE_LOW");
+    assert.equal((await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: "22222222227" })).reasonCode, "PROVIDER_BALANCE_LOW");
     prembly.queue(402, { status: false, response_code: "03", message: "Insufficient balance" });
-    assert.equal((await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: TEST_BVN })).reasonCode, "PROVIDER_BALANCE_LOW");
+    assert.equal((await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: "22222222227" })).reasonCode, "PROVIDER_BALANCE_LOW");
     const v = await verificationOf(user.id);
     assert.ok(await db.auditLog.findFirst({ where: { entityId: v.id, action: "KYC_PROVIDER_BALANCE_LOW" } }), "low balance raises an operations alert");
-    const ok = await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: TEST_BVN });
+    const ok = await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: "22222222227" });
     assert.equal(ok.reasonCode, "LIVENESS_REQUIRED", "the same request goes through once the provider recovers");
     assert.equal((await db.financialVerificationCheck.findMany({ where: { verificationId: v.id, checkType: "BVN" } })).length, 2, "retries update one check row per input");
   });
 
   test("KYC: name mismatch goes to manual review; only an admin decides, with a reason in the history", async () => {
     const user = await newUser("Musa Bello");
-    const r = await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: TEST_BVN });
+    const r = await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: "22222222228" });
     assert.deepEqual([r.status, r.reasonCode], ["REQUIRES_REVIEW", "NAME_MISMATCH"]);
     const v = await verificationOf(user.id);
     assert.ok((await kyc.verificationsAwaitingReview(500)).some((q) => q.id === v.id));
@@ -286,7 +294,7 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     const { financialPermission } = await import("./finance/verification");
     const user = await newUser("Tunde Ade");
     prembly.queue(200, { status: false, response_code: "07", message: "BVN blocked or watchlisted" });
-    const r = await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: TEST_BVN });
+    const r = await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: "22222222229" });
     assert.equal(r.status, "RESTRICTED");
     const v = await verificationOf(user.id);
     assert.equal(financialPermission("ACCEPT_PAYMENT_TERMS", v, new Date(), false), "DENIED");
@@ -298,7 +306,7 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
   test("KYC: liveness borderline → review; another person's session is refused; failed callback is retried", async () => {
     const user = await newUser("Ngozi Okafor Ada");
     prembly.person = { firstName: "Ngozi", lastName: "Okafor", middleName: "Ada" };
-    await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: TEST_BVN });
+    await kyc.submitIndividualIdentity(user.id, { idType: "BVN", idNumber: "22222222230" });
     prembly.person = { firstName: "Ada", lastName: "Okafor", middleName: "Lovelace" };
     const v = await verificationOf(user.id);
     const mine = await verificationOf(pro);
@@ -323,7 +331,7 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
   test("KYC: AML screening runs only when the policy requires it, and a match goes to review", async () => {
     const user = await newUser("Ifeoma Nnaji");
     await assert.rejects(kyc.runAmlScreening(user.id), /not switched on/);
-    await setSetting("kyc_policy", { requireLiveness: false, requireAml: true });
+    await setSetting("kyc_policy", { requireLiveness: false, requireAml: true, requireFaceMatch: false });
     prembly.person = { firstName: "Ifeoma", lastName: "Nnaji", middleName: "" };
     const id = await kyc.submitIndividualIdentity(user.id, { idType: "NIN", idNumber: "33333333333" });
     prembly.person = { firstName: "Ada", lastName: "Okafor", middleName: "Lovelace" };
@@ -331,17 +339,26 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     prembly.queue(200, { status: true, response_code: "00", verification: { reference: "aml1" }, data: { is_pep: true, is_sanctioned: false, rule_evaluation: { risk_level: "high", requires_manual_review: true } } });
     const aml = await kyc.runAmlScreening(user.id);
     assert.deepEqual([aml.status, aml.reasonCode], ["REQUIRES_REVIEW", "SCREENING_MATCH"]);
-    await db.platformSetting.deleteMany({ where: { key: "kyc_policy" } });
+    await setSetting("kyc_policy", { requireFaceMatch: false });
   });
 
-  test("KYB: CAC match and active → VERIFIED; only an owner or admin may submit; a name mismatch goes to review", async () => {
+  test("KYB: CAC match, active, submitter verified and a listed director → VERIFIED; otherwise refused or reviewed", async () => {
     await assert.rejects(kyc.submitBusinessVerification(org, pro, { rcNumber: "1234567", companyType: "RC" }), /owner or admin/);
+    await assert.rejects(kyc.submitBusinessVerification(org, owner, { rcNumber: "1234567", companyType: "RC" }), /Verify your own identity first/);
+    await db.financialVerification.create({ data: { userId: owner, kind: "INDIVIDUAL_KYC", status: "VERIFIED", environment: "SANDBOX", level: "ID", verifiedAt: new Date(), verifiedNameTokens: kyc.nameTokenHashes("Bola Business") } });
     const r = await kyc.submitBusinessVerification(org, owner, { rcNumber: "1234567", companyType: "RC" });
     assert.equal(r.status, "VERIFIED");
     const other = await db.organisation.create({ data: { name: "Lagos Fresh Foods", memberships: { create: { userId: owner, role: "OWNER" } } } });
     ids.orgs.push(other.id);
     const mismatch = await kyc.submitBusinessVerification(other.id, owner, { rcNumber: "7654321", companyType: "RC" });
     assert.deepEqual([mismatch.status, mismatch.reasonCode], ["REQUIRES_REVIEW", "COMPANY_NAME_MISMATCH"]);
+    const third = await db.organisation.create({ data: { name: "Brightworks Studio", memberships: { create: { userId: owner, role: "OWNER" } } } });
+    ids.orgs.push(third.id);
+    const before = prembly.company;
+    prembly.company = { ...before, directors: [{ name: "SOMEONE ELSE" }] };
+    const notDirector = await kyc.submitBusinessVerification(third.id, owner, { rcNumber: "1234568", companyType: "RC" });
+    prembly.company = before;
+    assert.deepEqual([notDirector.status, notDirector.reasonCode], ["REQUIRES_REVIEW", "SUBMITTER_NOT_LISTED_DIRECTOR"]);
   });
 
   // ---------------------------------------------------------------- Paystack: payout accounts
@@ -351,6 +368,7 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     paystack.accountName = "SOMEONE ELSE ENTIRELY";
     const review = await registerPayoutAccount(pro, { bankCode: "058", accountNumber: "0123456789" });
     assert.equal(review.status, "REQUIRES_REVIEW");
+    assert.equal(review.accountName, "", "someone else's account name is never stored");
     paystack.accountName = "OKAFOR ADA LOVELACE";
     const ok = await registerPayoutAccount(pro, { bankCode: "058", accountNumber: "0123456789" });
     assert.equal(ok.status, "ACTIVE");
@@ -461,7 +479,7 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     const same = await collections.requestCollectionRefund(f.id, { idempotencyKey: `${run}-r1`, actorId: owner, reason: "Part of the scope was dropped.", amountMinor: n(2700000) });
     assert.equal(same.id, partial.id, "the same request returns the same refund");
     assert.equal(paystack.refundPosts - posts, 1, "Paystack was asked once");
-    await assert.rejects(collections.requestCollectionRefund(f.id, { idempotencyKey: `${run}-r-too-much`, actorId: owner, reason: "x", amountMinor: attempt.amountMinor }), /must be between/);
+    await assert.rejects(collections.requestCollectionRefund(f.id, { idempotencyKey: `${run}-r-too-much`, actorId: owner, reason: "x", amountMinor: attempt.amountMinor }), /must be more than zero/);
     const remote = paystack.refunds.find((r) => r.transaction_reference === attempt.reference)!;
     remote.status = "processed";
     assert.equal((await paystackWebhook("refund.processed", { id: remote.id, transaction_reference: attempt.reference, status: "processed" })).outcome, "PROCESSED");
@@ -502,6 +520,156 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
   });
 
   // ---------------------------------------------------------------- Production guard
+
+  // ---------------------------------------------------------------- Audit fixes (docs/finance/26)
+
+  test("C1: pay-after-approval fundings never use the escrow mock and carry a disclosed processing charge", async () => {
+    const { processorFee, DEFAULT_PROCESSOR_FEE } = await import("./finance/processor-fees");
+    const f = await dueFunding(50000);
+    assert.equal(f.provider, "PROCESSOR");
+    assert.ok(f.businessChargesMinor > n(0), "the business pays the processing charge");
+    assert.equal(f.totalDueMinor, f.milestoneAmountMinor + f.platformFeeMinor + f.vatMinor + f.businessChargesMinor);
+    assert.ok(f.totalDueMinor - f.milestoneAmountMinor >= processorFee(f.totalDueMinor, DEFAULT_PROCESSOR_FEE), "Kintovo's share covers the processor fee");
+  });
+
+  test("C2: a refund is sent once even when callers race; an unconfirmed refund is never re-sent and goes to Finance", async () => {
+    const f = await dueFunding(80000);
+    const s = await collections.initiateCollection(f.id, await ownerActor());
+    paystack.pay(s.reference);
+    await collections.syncPaymentAttempt(s.attemptId);
+    const raced = await db.paymentRefund.create({ data: { attemptId: s.attemptId, idempotencyKey: `${run}-race`, assetCode: "NGN", amountMinor: n(100000), status: "REQUESTED", reason: "race test" } });
+    const posts = paystack.refundPosts;
+    await Promise.all([collections.submitRefund(raced.id), collections.submitRefund(raced.id), collections.syncRefund(raced.id)]);
+    assert.equal(paystack.refundPosts - posts, 1, "sent exactly once");
+    paystack.refundThenFail = true;
+    paystack.hideRefunds = true;
+    const lost = await collections.requestCollectionRefund(f.id, { idempotencyKey: `${run}-lost`, actorId: admin, reason: "Lost response test", amountMinor: n(50000) });
+    assert.equal(lost.status, "UNCERTAIN");
+    const posts2 = paystack.refundPosts;
+    assert.equal(await collections.submitRefund(lost.id), "UNCERTAIN", "still looking during the grace period");
+    assert.equal(await collections.submitRefund(lost.id, new Date(Date.now() + 31 * 60 * 1000)), "NEEDS_ATTENTION", "handed to Finance");
+    assert.equal(await collections.syncRefund(lost.id), "NEEDS_ATTENTION");
+    assert.equal(paystack.refundPosts, posts2, "never re-sent");
+    paystack.hideRefunds = false;
+    const attempt = await db.paymentAttempt.findUniqueOrThrow({ where: { id: s.attemptId } });
+    const remote = paystack.refunds.find((r) => r.transaction_reference === attempt.reference && r.amount === 50000)!;
+    remote.status = "processed";
+    assert.equal(await collections.resolveUnconfirmedRefund(lost.id, admin, { providerRefundId: String(remote.id) }), "PROCESSED");
+    assert.equal((await ledger(f.id)).total, n(0));
+  });
+
+  test("H1: a late success is caught before a new attempt; a second payment is held, parked and refunded", async () => {
+    const later = (h: number) => new Date(Date.now() + h * 3600_000);
+    const a = await dueFunding(20000);
+    const a1 = await collections.initiateCollection(a.id, await ownerActor());
+    assert.equal((await collections.syncPaymentAttempt(a1.attemptId, { now: later(2) })).outcome, "ABANDONED");
+    paystack.pay(a1.reference); // the business finished the old checkout late
+    await assert.rejects(collections.initiateCollection(a.id, await ownerActor()), /already paid/);
+    assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: a.id } })).status, "COLLECTED");
+
+    const b = await dueFunding(30000);
+    const b1 = await collections.initiateCollection(b.id, await ownerActor());
+    await collections.syncPaymentAttempt(b1.attemptId, { now: later(2) });
+    const b2 = await collections.initiateCollection(b.id, await ownerActor());
+    paystack.pay(b2.reference);
+    assert.equal((await collections.syncPaymentAttempt(b2.attemptId)).outcome, "SUCCEEDED");
+    paystack.pay(b1.reference); // the old checkout is paid after the new one: a duplicate
+    assert.equal((await collections.syncPaymentAttempt(b1.attemptId)).outcome, "DUPLICATE");
+    const held = await db.milestoneFunding.findUniqueOrThrow({ where: { id: b.id } });
+    assert.equal(held.holdReason, "DUPLICATE_PAYMENT");
+    let l = await ledger(b.id);
+    assert.equal(l.by("DUPLICATE_PAYMENTS_OWED"), -b.totalDueMinor, "the duplicate is parked, not revenue");
+    assert.equal(l.by("PLATFORM_REVENUE"), -b.platformFeeMinor, "the fee is recognised once");
+    const refund = await collections.refundDuplicatePayment(b1.attemptId, { idempotencyKey: `${run}-dup`, actorId: admin, reason: "Duplicate payment test" });
+    paystack.refunds.find((r) => r.id === Number(refund.providerRefundId))!.status = "processed";
+    assert.equal(await collections.syncRefund(refund.id), "PROCESSED");
+    l = await ledger(b.id);
+    assert.equal(l.by("DUPLICATE_PAYMENTS_OWED"), n(0));
+    assert.equal(l.total, n(0));
+    assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: b.id } })).holdReason, null, "hold released once refunded");
+  });
+
+  test("H2: Kintovo's share must cover the processor fee, and a larger fee is held for Finance", async () => {
+    const f = await dueFunding(40000);
+    await setSetting("processor_fee_estimate", { bps: 1000, flatMinor: 0, flatWaivedBelowMinor: null, capMinor: null });
+    await assert.rejects(collections.initiateCollection(f.id, await ownerActor()), /can't be split safely/);
+    await db.platformSetting.deleteMany({ where: { key: "processor_fee_estimate" } });
+    const s = await collections.initiateCollection(f.id, await ownerActor());
+    const attempt = await db.paymentAttempt.findUniqueOrThrow({ where: { id: s.attemptId } });
+    paystack.pay(s.reference, { fees: Number(attempt.platformShareMinor) + 1 });
+    await collections.syncPaymentAttempt(s.attemptId);
+    assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: f.id } })).holdReason, "PROCESSOR_FEE_EXCEEDS_SHARE");
+  });
+
+  test("H3: collected isn't paid out until Finance confirms the settlement; reconciliation flags unconfirmed ones", async () => {
+    const f = await dueFunding(15000);
+    const s = await collections.initiateCollection(f.id, await ownerActor());
+    paystack.pay(s.reference);
+    await collections.syncPaymentAttempt(s.attemptId);
+    const later = new Date(Date.now() + 4 * 86_400_000);
+    const flagged = await collections.reconcileCollections({ from: started, to: later }, later);
+    assert.ok(flagged.issues.some((i) => i.kind === "SETTLEMENT_UNCONFIRMED" && i.reference === f.reference));
+    const paidOut = await collections.confirmProfessionalSettlement(f.id, admin, "SETTLE-TEST-1");
+    assert.equal(paidOut.status, "PAID_TO_PROFESSIONAL");
+    assert.equal(paidOut.releasedMinor, f.milestoneAmountMinor);
+    const after = await collections.reconcileCollections({ from: started, to: later }, later);
+    assert.ok(!after.issues.some((i) => i.kind === "SETTLEMENT_UNCONFIRMED" && i.reference === f.reference));
+  });
+
+  test("H4: the default policy needs a face match; one ID can't verify two accounts; payouts compare with the verified ID name", async () => {
+    await db.platformSetting.deleteMany({ where: { key: "kyc_policy" } });
+    const femi = await newUser("Femi Adeyemi");
+    prembly.person = { firstName: "Femi", lastName: "Adeyemi", middleName: "" };
+    await kyc.submitIndividualIdentity(femi.id, { idType: "BVN", idNumber: "22222222231" });
+    prembly.person = { firstName: "Ada", lastName: "Okafor", middleName: "Lovelace" };
+    const fv = await verificationOf(femi.id);
+    prembly.sessions.set(`sess_${run}_femi`, { verification_status: "VERIFIED", confidence_score: 0.97, user_ref: fv.id });
+    const live = await kyc.applyLivenessSession(`sess_${run}_femi`, fv.id);
+    assert.deepEqual([live.status, live.reasonCode], ["REQUIRES_REVIEW", "FACE_MATCH_REQUIRED"]);
+    await setSetting("kyc_policy", { requireFaceMatch: false });
+
+    const twin = await newUser("Ada Lovelace Okafor");
+    const calls = prembly.calls;
+    const reused = await kyc.submitIndividualIdentity(twin.id, { idType: "BVN", idNumber: TEST_BVN });
+    assert.deepEqual([reused.status, reused.reasonCode], ["REQUIRES_REVIEW", "ID_ALREADY_USED"]);
+    assert.equal(prembly.calls, calls, "answered without a billed provider call");
+
+    const { registerPayoutAccount } = await import("./finance/payout-accounts");
+    await db.user.update({ where: { id: pro }, data: { name: "Mallam Impostor Person" } });
+    paystack.accountName = "MALLAM IMPOSTOR PERSON";
+    const impostor = await registerPayoutAccount(pro, { bankCode: "058", accountNumber: "0987654321" });
+    assert.equal(impostor.status, "REQUIRES_REVIEW", "a renamed profile doesn't change the verified name");
+    await db.user.update({ where: { id: pro }, data: { name: "Ada Lovelace Okafor" } });
+    paystack.accountName = "OKAFOR ADA LOVELACE";
+  });
+
+  test("H6: bank-account lookups are limited per person per day", async () => {
+    const { registerPayoutAccount, PAYOUT_LOOKUPS_PER_DAY } = await import("./finance/payout-accounts");
+    const user = await newUser("Kemi Lawal");
+    await db.financialVerification.create({ data: { userId: user.id, kind: "INDIVIDUAL_KYC", status: "VERIFIED", environment: "SANDBOX", verifiedAt: new Date(), verifiedNameTokens: kyc.nameTokenHashes("Kemi Lawal") } });
+    for (let i = 0; i < PAYOUT_LOOKUPS_PER_DAY; i++) await registerPayoutAccount(user.id, { bankCode: "058", accountNumber: `010000000${i}` });
+    await assert.rejects(registerPayoutAccount(user.id, { bankCode: "058", accountNumber: "0100000009" }), /Too many/);
+    const rows = await db.payoutAccount.findMany({ where: { userId: user.id } });
+    assert.ok(rows.every((r) => r.accountName === ""), "no third-party names kept");
+  });
+
+  test("H7: reconciliation reads every page and doesn't report records just outside the window as missing", async () => {
+    for (let i = 0; i < 120; i++) paystack.txns.set(`OTHER-${run}-${i}`, { reference: `OTHER-${run}-${i}`, status: "success", amount: 1000, currency: "NGN", subaccount: null, fees: 0, id: 500000 + i });
+    const { paystackSandbox } = await import("./finance/paystack");
+    const listed = await paystackSandbox().listTransactions({ from: started, to: new Date() });
+    assert.equal(listed.length, paystack.txns.size, "all pages read (the fake honours per_page only)");
+    const future = new Date(Date.now() + 60_000);
+    const report = await collections.reconcileCollections({ from: future, to: new Date(future.getTime() + 60_000) });
+    const knownRefs = new Set((await db.paymentAttempt.findMany({ where: { fundingId: { in: ids.fundings } }, select: { reference: true } })).map((a) => a.reference));
+    assert.ok(!report.issues.some((i) => i.kind === "PAYMENT_MISSING_LOCALLY" && knownRefs.has(i.reference)), "payments outside the window are looked up, not reported missing");
+    for (let i = 0; i < 120; i++) paystack.txns.delete(`OTHER-${run}-${i}`);
+  });
+
+  test("H5: renaming a verified business sends it back to review", async () => {
+    await db.$transaction((tx) => kyc.onOrganisationRenamed(tx, org, owner));
+    const v = await db.financialVerification.findUniqueOrThrow({ where: { organisationId_kind: { organisationId: org, kind: "BUSINESS_KYB" } } });
+    assert.deepEqual([v.status, v.reasonCode], ["REQUIRES_REVIEW", "NAME_CHANGED_AFTER_VERIFICATION"]);
+  });
 
   test("sandbox can never act in production: clients, webhooks and permissions all refuse", async () => {
     const { PaystackSandbox } = await import("./finance/paystack");

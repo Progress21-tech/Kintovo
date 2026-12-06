@@ -35,6 +35,11 @@ const REASONS: Record<string, string> = {
   COMPANY_NOT_ACTIVE: "The registry doesn't show this company as active. Our team will review it.",
   CAC_FORMAT: "Check the registration number and type.",
   MANUAL_REVIEW: "Confirmed by our review team.",
+  FACE_MATCH_REQUIRED: "Your ID and face check passed. Our team will confirm the photo on your ID matches you, then you're verified.",
+  ID_ALREADY_USED: "This ID is already linked to another Kintovo account. Our team will review it.",
+  SUBMITTER_NOT_LISTED_DIRECTOR: "We couldn't match you to the company's registered directors. Our team will review it.",
+  NO_DIRECTORS_RETURNED: "The registry didn't list the company's directors. Our team will review it.",
+  NAME_CHANGED_AFTER_VERIFICATION: "The business name changed after verification, so our team will check it again.",
 };
 
 const PILL: Record<string, string> = { VERIFIED: "green", PENDING: "blue", NOT_STARTED: "", REQUIRES_REVIEW: "amber", RESTRICTED: "amber", REJECTED: "amber", EXPIRED: "amber" };
@@ -93,7 +98,7 @@ export default async function VerificationPage() {
     {receivesPayments && <section className="panel">
       <div className="panel-header"><div><h2>Payout bank account</h2><span className="field-note">Where your approved milestone payments are sent</span></div><span className={`status-pill ${payoutAccounts.some((a) => a.status === "ACTIVE") ? "green" : ""}`}>{payoutAccounts.some((a) => a.status === "ACTIVE") ? "Active" : "Not set"}</span></div>
       <div className="panel-content">
-        {payoutAccounts.length > 0 && <ul className="review-history">{payoutAccounts.map((account) => <li key={account.id}><div><strong>{bankName(account.bankCode)} ···· {account.accountLast4}</strong><small>{account.accountName} · added {account.createdAt.toLocaleDateString("en-NG")}</small></div><span>{account.status === "REQUIRES_REVIEW" ? "Name check: in review" : account.status === "PENDING" ? "Waiting for payment set-up" : label(account.status)}</span></li>)}</ul>}
+        {payoutAccounts.length > 0 && <ul className="review-history">{payoutAccounts.map((account) => <li key={account.id}><div><strong>{bankName(account.bankCode)} ···· {account.accountLast4}</strong><small>{account.nameMatched ? account.accountName : "Name didn't match your verified ID"} · added {account.createdAt.toLocaleDateString("en-NG")}</small></div><span>{account.status === "REQUIRES_REVIEW" ? "Name check: in review" : account.status === "PENDING" ? "Waiting for payment set-up" : label(account.status)}</span></li>)}</ul>}
         {!features.paystack ? <p className="field-note">Payout accounts open when payments launch.</p>
           : !canAddBank ? <p className="field-note">Finish identity verification first. The account name must match your verified name.</p>
           : bankListError ? <p className="form-alert">The bank list couldn&apos;t be loaded. Please refresh in a minute.</p>

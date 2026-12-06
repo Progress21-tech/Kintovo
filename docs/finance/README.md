@@ -30,6 +30,8 @@ Prepared 2 December 2026. Architecture, provider research, compliance due dilige
 | | [23-provider-questionnaires-2026-12-03.md](23-provider-questionnaires-2026-12-03.md) | Ready-to-send written questionnaires (common + per provider). **Not sent.** |
 | Stage 5B (sandbox) | [24-stage5b-paystack-prembly-sandbox-2026-12-03.md](24-stage5b-paystack-prembly-sandbox-2026-12-03.md) | Paystack (pay-after-approval collections, never escrow) and Prembly (KYC/KYB) sandbox integrations; fake-server tests only; provider questions; production gaps. **Nothing live.** |
 | | [25-stage5b-sandbox-screens-2026-12-04.md](25-stage5b-sandbox-screens-2026-12-04.md) | Screens: financial verification, milestone payments and return page, finance collections, admin verification review; scheduled retry and reconciliation. Hidden in production. |
+| Stage 5B audit | [26-stage5b-code-audit-2026-12-05.md](26-stage5b-code-audit-2026-12-05.md) | Code-level audit of the Paystack and Prembly sandbox code: 2 Critical, 7 High, 18 Medium, 8 Low findings, with decisions |
+| | [27-stage5b-audit-fixes-2026-12-06.md](27-stage5b-audit-fixes-2026-12-06.md) | Fixes for all Critical and High findings (Preview sandbox gate, refund at-most-once, duplicate payments, processing charge, settlement confirmation, face match and one ID per account, KYB director link, lookup limits, reconciliation paging) |
 
 ## Key findings
 

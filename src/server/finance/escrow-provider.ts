@@ -54,9 +54,18 @@ export class ProviderNotApprovedError extends Error {
 
 export class ProviderRequestError extends Error {}
 
-/** True in a Vercel production deployment, or when NODE_ENV is production outside tests. */
+/**
+ * True in a production deployment. On Vercel, VERCEL_ENV decides: "production" is production;
+ * "preview" and "development" are not, so sandbox testing can run on Preview deployments (audit
+ * C1, docs/finance/26). Elsewhere, KINTOVO_ENVIRONMENT=production forces production, and
+ * KINTOVO_ENVIRONMENT=sandbox (or the test runtime flag) marks a local production build as
+ * non-production; otherwise NODE_ENV=production counts as production (fail safe).
+ */
 export function isProductionDeployment(env: NodeJS.ProcessEnv = process.env) {
-  return env.VERCEL_ENV === "production" || (env.NODE_ENV === "production" && env.KINTOVO_TEST_RUNTIME !== "1");
+  if (env.VERCEL_ENV) return env.VERCEL_ENV === "production";
+  if (env.KINTOVO_ENVIRONMENT === "production") return true;
+  if (env.KINTOVO_ENVIRONMENT === "sandbox" || env.KINTOVO_TEST_RUNTIME === "1") return false;
+  return env.NODE_ENV === "production";
 }
 
 type MockRecord = { status: ProviderFundingStatus; milestoneMinor: bigint; keys: Set<string>; disputes: number };

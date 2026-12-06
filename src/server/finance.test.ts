@@ -255,3 +255,27 @@ describe("Stage 5B sandbox screens (pure)", () => {
     assert.equal(formatNaira(BigInt(-250050)), "-NGN 2,500.50");
   });
 });
+
+describe("Stage 5B audit fixes (pure)", () => {
+  test("C1: Vercel's own environment decides production; Preview is a sandbox; elsewhere NODE_ENV=production fails safe", async () => {
+    const { isProductionDeployment } = await import("./finance/escrow-provider");
+    const env = (e: Record<string, string>) => e as unknown as NodeJS.ProcessEnv;
+    assert.equal(isProductionDeployment(env({ VERCEL_ENV: "production", NODE_ENV: "production" })), true);
+    assert.equal(isProductionDeployment(env({ VERCEL_ENV: "production", KINTOVO_TEST_RUNTIME: "1", KINTOVO_ENVIRONMENT: "sandbox" })), true, "flags can't override Vercel production");
+    assert.equal(isProductionDeployment(env({ VERCEL_ENV: "preview", NODE_ENV: "production" })), false, "Preview deployments can run the sandbox");
+    assert.equal(isProductionDeployment(env({ NODE_ENV: "production" })), true, "a production build elsewhere is production by default");
+    assert.equal(isProductionDeployment(env({ NODE_ENV: "production", KINTOVO_ENVIRONMENT: "sandbox" })), false);
+    assert.equal(isProductionDeployment(env({ NODE_ENV: "development", KINTOVO_ENVIRONMENT: "production" })), true);
+  });
+
+  test("H2: the processing charge covers the processor's fee on the whole payment, rounded up", async () => {
+    const { processorFee, processorChargeFor, DEFAULT_PROCESSOR_FEE } = await import("./finance/processor-fees");
+    assert.equal(processorFee(BigInt(200_000), DEFAULT_PROCESSOR_FEE), BigInt(3_000), "NGN 100 waived under NGN 2,500");
+    assert.equal(processorFee(BigInt(1_000_000), DEFAULT_PROCESSOR_FEE), BigInt(25_000));
+    assert.equal(processorFee(BigInt(100_000_000), DEFAULT_PROCESSOR_FEE), BigInt(200_000), "capped at NGN 2,000");
+    for (const base of [BigInt(500_000), BigInt(10_800_000), BigInt(50_000_000)]) {
+      const charge = processorChargeFor(base, DEFAULT_PROCESSOR_FEE);
+      assert.ok(charge >= processorFee(base + charge, DEFAULT_PROCESSOR_FEE), `covers the fee on ${base}`);
+    }
+  });
+});

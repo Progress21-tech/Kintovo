@@ -1639,6 +1639,10 @@ model FinancialVerification {
   /// What was verified, e.g. "ID", "ID+LIVENESS", "CAC". Not a document or an identity number.
   level                 String?
   attempts              Int                         @default(0)
+  /// Keyed hashes (HMAC) of the words in the name on the verified ID record. Lets later checks
+  /// (bank account, CAC directors) compare against the verified name without storing it or
+  /// trusting the editable profile name.
+  verifiedNameTokens    String[]                    @default([])
   reviewedById          String?
   createdAt             DateTime                    @default(now())
   updatedAt             DateTime                    @updatedAt
@@ -1670,6 +1674,8 @@ enum PaymentAttemptStatus {
   ABANDONED
   REVERSED
   AMOUNT_MISMATCH
+  /// A second successful payment for a funding that was already paid (held for Finance; refunded).
+  DUPLICATE
 }
 
 enum PaymentRefundStatus {
@@ -1697,6 +1703,8 @@ enum VerificationCheckType {
   BANK_ACCOUNT
   AML_SCREENING
   MANUAL_REVIEW
+  /// The person's face compared with the photo on their ID record (not yet available from the provider).
+  FACE_MATCH
 }
 
 enum VerificationCheckOutcome {
@@ -1792,6 +1800,9 @@ model FinancialVerificationCheck {
   provider          String
   environment       ProviderEnvironment?
   requestKey        String?                  @unique
+  /// Keyed hash (HMAC) of the ID type and number, without the verification id: detects one ID
+  /// used by several accounts. Never the number itself.
+  identityKey       String?
   providerReference String?
   outcome           VerificationCheckOutcome
   reasonCode        String?
@@ -1803,6 +1814,7 @@ model FinancialVerificationCheck {
   updatedAt         DateTime                 @updatedAt
   verification      FinancialVerification    @relation(fields: [verificationId], references: [id], onDelete: Cascade)
   @@index([verificationId, createdAt])
+  @@index([identityKey])
 }
 
 /// Audit of every call to an external provider: no request or response bodies, no secrets, no
