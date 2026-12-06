@@ -33,6 +33,7 @@ Prepared 2 December 2026. Architecture, provider research, compliance due dilige
 | Stage 5B audit | [26-stage5b-code-audit-2026-12-05.md](26-stage5b-code-audit-2026-12-05.md) | Code-level audit of the Paystack and Prembly sandbox code: 2 Critical, 7 High, 18 Medium, 8 Low findings, with decisions |
 | | [27-stage5b-audit-fixes-2026-12-06.md](27-stage5b-audit-fixes-2026-12-06.md) | Fixes for all Critical and High findings (Preview sandbox gate, refund at-most-once, duplicate payments, processing charge, settlement confirmation, face match and one ID per account, KYB director link, lookup limits, reconciliation paging) |
 | | [28-payout-review-and-production-sandbox-2026-12-06.md](28-payout-review-and-production-sandbox-2026-12-06.md) | Payout-account review screen (M16), and the founder-approved production sandbox for named testers only |
+| | [29-paga-removal-and-policy-update-2026-12-06.md](29-paga-removal-and-policy-update-2026-12-06.md) | Paga removed from the application (tables kept), Terms and Privacy rewritten (version 2026-12-06), form borders |
 
 ## Key findings
 

@@ -136,7 +136,7 @@ jobs:
         run: |
           changed="$(git status --porcelain -- . ':!.autofix' | wc -l)"
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
-          sensitive="$(git status --porcelain -- . ':!.autofix' | grep -Ei 'paga|payment|payout|withdraw|earning|funding|finance|ledger|webhook|auth|access|permission|session|prisma/|\.github/' || true)"
+          sensitive="$(git status --porcelain -- . ':!.autofix' | grep -Ei 'payment|payout|withdraw|earning|funding|finance|ledger|webhook|auth|access|permission|session|prisma/|\.github/' || true)"
           if [ -n "$sensitive" ]; then echo "sensitive=true" >> "$GITHUB_OUTPUT"; fi
           [ -f .autofix/summary.md ] || echo "Claude did not write a summary." > .autofix/summary.md
 

@@ -26,7 +26,6 @@ services:
       AUTH_URL: http://localhost:3000
       AUTH_TRUST_HOST: "true"
       PAYMENT_MODE: simulated
-      PAGA_ENABLE_SANDBOX: "false"
     volumes: ["uploads:/data/private-uploads"]
 volumes:
   pgdata:

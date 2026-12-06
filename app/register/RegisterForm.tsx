@@ -36,7 +36,7 @@ export function RegisterForm({ initialContext = "BUSINESS", googleConfigured = f
       {state.success && <p className="form-success" role="status">{state.success}</p>}
       <button className="button button-primary button-wide" disabled={pending}>{pending ? "Creating account…" : "Create account"}</button>
       {googleConfigured && <><div className="auth-divider"><span>or</span></div><button className="button button-secondary button-wide" type="button" onClick={() => signIn("google", { callbackUrl: "/google-onboarding" })}><GoogleMark />Continue with Google</button></>}
-      <p className="field-note">Your accepted document versions and timestamps are recorded with your account. The documents remain drafts pending qualified legal review.</p>
+      <p className="field-note">Your accepted document versions and timestamps are recorded with your account.</p>
     </form>
   );
 }

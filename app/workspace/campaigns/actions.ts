@@ -26,7 +26,6 @@ const campaignDetails = z.object({
   attributionExclusions: z.string().trim().max(1000).optional(),
   refundTreatment: z.enum(refundTreatments),
 });
-import { processCompensationNow, queueCompensation } from "@/server/outbox-handlers";
 import { emitAutomationEvent } from "@/server/automation";
 
 const currencies = ["NGN", "USD", "GBP", "EUR"] as const;
@@ -178,22 +177,17 @@ export async function recordPublishedContent(formData: FormData) {
   if (!input.success) return actionError(issueMessage(input.error, "Enter the published content link."));
   const content = await db.campaignContent.findUnique({ where: { id: input.data.contentId }, include: { campaignCreator: { include: { creator: { select: { userId: true } }, campaign: true } } } });
   if (!content || content.campaignCreator.creator.userId !== user.id || content.status !== "APPROVED") return actionError("Only approved content you submitted can be marked as published.");
-  let pagaObligationId: string | null = null;
   await db.$transaction(async (tx) => {
     await tx.campaignContent.update({ where: { id: content.id }, data: { status: "PUBLISHED", publishedUrl: input.data.publishedUrl, publishedAt: new Date() } });
     if (content.campaignCreator.fixedFee > 0) {
       const existing = await tx.compensationObligation.findUnique({ where: { campaignCreatorId: content.campaignCreatorId }, select: { id: true } });
       if (!existing) {
-        const obligation = await tx.compensationObligation.create({ data: { reference: `CAMPAIGN-${content.campaignCreatorId}`, campaignCreatorId: content.campaignCreatorId, recipientId: content.campaignCreator.creator.userId, createdById: content.campaignCreator.campaign.createdById, amount: content.campaignCreator.fixedFee, currency: content.campaignCreator.campaign.currency, provider: "PAGA", simulated: false } });
-        pagaObligationId = obligation.id;
-        await queueCompensation(tx, obligation.id);
+        await tx.compensationObligation.create({ data: { reference: `CAMPAIGN-${content.campaignCreatorId}`, campaignCreatorId: content.campaignCreatorId, recipientId: content.campaignCreator.creator.userId, createdById: content.campaignCreator.campaign.createdById, amount: content.campaignCreator.fixedFee, currency: content.campaignCreator.campaign.currency, provider: "MANUAL", simulated: false } });
       }
     }
     await tx.auditLog.create({ data: { actorId: user.id, action: "CAMPAIGN_CONTENT_PUBLISHED", entityType: "CampaignContent", entityId: content.id } });
     await emitAutomationEvent(tx, { type: "campaign.content.published", aggregateId: content.id, data: { campaignId: content.campaignCreator.campaign.id, contentId: content.id } });
   });
-  if (pagaObligationId) await processCompensationNow(pagaObligationId);
-  revalidatePath("/workspace/earnings");
   revalidatePath("/workspace/operations/finance");
   revalidatePath("/workspace/campaigns");
 }
@@ -223,7 +217,6 @@ export async function reviewManualAttribution(formData: FormData) {
   const attribution = await db.campaignAttribution.findUnique({ where: { id: input.data.attributionId }, include: { campaignCreator: { include: { campaign: true, creator: { select: { userId: true } } } } } });
   if (!attribution || attribution.status !== "PENDING") return actionError("This sales event has already been reviewed.");
   const reviewedAt = new Date();
-  let pagaObligationId: string | null = null;
   await db.$transaction(async (tx) => {
     let bonusAmount = 0;
     if (input.data.decision === "APPROVED") {
@@ -232,14 +225,10 @@ export async function reviewManualAttribution(formData: FormData) {
     }
     await tx.campaignAttribution.update({ where: { id: attribution.id }, data: { status: input.data.decision, reviewedAt, reviewerId: user.id, reviewerNote: input.data.reviewerNote, bonusAmount } });
     if (bonusAmount > 0 && input.data.decision === "APPROVED") {
-      const obligation = await tx.compensationObligation.create({ data: { reference: `BONUS-${attribution.id}`, attributionId: attribution.id, recipientId: attribution.campaignCreator.creator.userId, createdById: attribution.campaignCreator.campaign.createdById, amount: bonusAmount, currency: attribution.currency, provider: "PAGA", simulated: false } });
-      pagaObligationId = obligation.id;
-      await queueCompensation(tx, obligation.id);
+      await tx.compensationObligation.create({ data: { reference: `BONUS-${attribution.id}`, attributionId: attribution.id, recipientId: attribution.campaignCreator.creator.userId, createdById: attribution.campaignCreator.campaign.createdById, amount: bonusAmount, currency: attribution.currency, provider: "MANUAL", simulated: false } });
     }
     await tx.auditLog.create({ data: { actorId: user.id, action: `CAMPAIGN_ATTRIBUTION_${input.data.decision}`, entityType: "CampaignAttribution", entityId: attribution.id, metadata: { bonusAmount } } });
   });
-  if (pagaObligationId) await processCompensationNow(pagaObligationId);
-  revalidatePath("/workspace/earnings");
   revalidatePath("/workspace/operations/finance");
   revalidatePath("/workspace/campaigns");
   revalidatePath("/workspace/operations/campaigns");

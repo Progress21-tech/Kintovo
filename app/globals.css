@@ -357,8 +357,9 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .professional-note { display: block; margin-top: 14px; }
 .talent-search-form { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: end; gap: 12px; margin-bottom: 15px; padding: 16px; }
 .talent-search-form label, .review-decision-form label { display: grid; gap: 5px; color: #454c48; font-size: 11px; font-weight: 500; }
-.talent-search-form input, .talent-search-form select, .review-decision-form textarea { width: 100%; min-height: 40px; border: 1px solid #d9d4ca; border-radius: 4px; padding: 8px 10px; color: var(--ink); background: white; font: inherit; font-size: 12px; }
+.talent-search-form input, .talent-search-form select, .review-decision-form textarea, .review-decision-form input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), .review-decision-form select { width: 100%; min-height: 40px; border: 1px solid #d9d4ca; border-radius: 4px; padding: 8px 10px; color: var(--ink); background: white; font: inherit; font-size: 12px; }
 .review-decision-form textarea { min-height: 74px; }
+.review-decision-form input:not([type="checkbox"]):not([type="radio"]):focus, .review-decision-form select:focus, .review-decision-form textarea:focus { outline: 2px solid rgba(228,90,61,.25); outline-offset: 1px; border-color: var(--accent); }
 .match-note { margin: 0 0 14px; color: var(--muted); font-size: 11px; }
 .talent-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 12px; }
 .talent-market { margin: 10px 0 0; color: var(--muted); font-size: 11px; }

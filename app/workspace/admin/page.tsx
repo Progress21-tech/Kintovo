@@ -10,7 +10,7 @@ export default async function AdminPage() {
   const user = await requireUser();
   if (user.platformRole !== "ADMIN") redirect("/workspace");
   const activeSince = daysAgo(30);
-  const [accounts, activeUsers, businesses, submittedSpecialists, approvedSpecialists, submittedCreators, approvedCreators, approvedBusinesses, pendingBusinessGoals, openReviews, openDisputes, paymentExceptions, recentAudit, recentUsers, roleCounts, paymentTotals, ratingStats, campaignRatingStats, pendingWithdrawals] = await Promise.all([
+  const [accounts, activeUsers, businesses, submittedSpecialists, approvedSpecialists, submittedCreators, approvedCreators, approvedBusinesses, pendingBusinessGoals, openReviews, openDisputes, paymentExceptions, recentAudit, recentUsers, roleCounts, paymentTotals, ratingStats, campaignRatingStats] = await Promise.all([
     db.user.count(),
     db.user.count({ where: { lastActiveAt: { gte: activeSince }, disabledAt: null, bannedAt: null } }),
     db.organisation.count(),
@@ -29,7 +29,6 @@ export default async function AdminPage() {
     db.compensationObligation.groupBy({ by: ["currency", "status"], _sum: { amount: true }, where: { status: { in: ["SIMULATED_PAID", "PROVIDER_CONFIRMED_PAID"] } } }),
     db.engagementRating.aggregate({ _avg: { rating: true }, _count: { _all: true } }),
     db.campaignRating.aggregate({ _avg: { rating: true }, _count: { _all: true } }),
-    db.withdrawalRequest.count({ where: { status: "PENDING_REVIEW" } }),
   ]);
   const roleTotals = Object.fromEntries(roleCounts.map((item) => [item.platformRole, item._count._all]));
   const paidTotals = paymentTotals.map((item) => `${item.currency} ${(item._sum.amount ?? 0).toLocaleString("en-NG")} ${item.status === "SIMULATED_PAID" ? "simulated" : "provider-confirmed"}`);
@@ -58,7 +57,6 @@ export default async function AdminPage() {
       <article className="metric"><span>Talent evidence reviews</span><strong>{openReviews}</strong><small>Awaiting action</small></article>
       <article className="metric"><span>Open disputes</span><strong>{openDisputes}</strong><small>Needs review</small></article>
       <article className="metric"><span>Payment exceptions</span><strong>{paymentExceptions}</strong><small>Failed or disputed obligations</small></article>
-      <article className="metric"><span>Withdrawals awaiting review</span><strong>{pendingWithdrawals}</strong><small>24-hour hold applies before review</small></article>
       <article className="metric"><span>Project and campaign ratings</span><strong>{ratingAverage?.toFixed(1) ?? "—"}/5</strong><small>{ratingCount} ratings from completed work</small></article>
     </section>
     <div className="admin-console-grid">
@@ -75,6 +73,6 @@ export default async function AdminPage() {
       </ul><p className="legal-note">Organisation OWNER, ADMIN, PROJECT_MANAGER, and MEMBER roles govern a single business workspace. They do not grant platform operations, finance, or admin access.</p></div></section>
       <section className="panel"><div className="panel-header"><h2>Recently registered accounts</h2><Link className="text-link" href="/workspace/admin/users">Manage accounts</Link></div><div className="panel-content"><ul className="review-history">{recentUsers.map((item) => <li key={item.id}><div><strong>{item.name}</strong><small>{item.email} · {item.platformRole} · joined {item.createdAt.toLocaleDateString("en-NG")} · active {item.lastActiveAt?.toLocaleDateString("en-NG") ?? "not yet"}</small></div><span>{item.bannedAt ? "Banned" : item.disabledAt ? "Suspended" : "Enabled"}</span></li>)}</ul>{!recentUsers.length && <p className="field-note">No accounts have been registered yet.</p>}</div></section>
     </div>
-    <p className="legal-note">Paga Live processing, escrow or conditional custody, private file storage, identity verification, and provider-verified campaign attribution are not available. Paga Sandbox workflows use test funds only and require verified deployment configuration.</p>
+    <p className="legal-note">Live payment processing, escrow or conditional custody, and provider-verified campaign attribution are not available. Paystack and Prembly run in sandbox (test) mode only.</p>
   </main>;
 }

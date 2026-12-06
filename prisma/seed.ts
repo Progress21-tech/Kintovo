@@ -169,7 +169,7 @@ async function main() {
   await db.notification.createMany({ data: [
     { userId: buyer.id, category: "MILESTONE", title: "Milestone submitted for review", body: "Ada Example submitted “Launch video set”.", href: "/workspace/projects/seed-project-active" },
     { userId: buyer.id, category: "PROPOSAL", title: "Counteroffer awaiting response", body: "Your counteroffer on “Five promotional videos” is open.", href: "/workspace/projects/seed-project-hire" },
-    { userId: kemi.id, category: "PAYMENT", title: "[Simulated] Compensation recorded", body: "A simulated settlement was recorded for “Research synthesis”. No money moved.", href: "/workspace/earnings" },
+    { userId: kemi.id, category: "PAYMENT", title: "[Simulated] Compensation recorded", body: "A simulated settlement was recorded for “Research synthesis”. No money moved.", href: "/workspace/payments" },
     { userId: tunde.id, category: "CAMPAIGN", title: "Content awaiting review", body: "“Night-before-exam checklist” is with the business for approval.", href: "/workspace/campaigns" },
     { userId: ops.id, category: "DISPUTE", title: "New dispute awaiting review", body: "Communication", href: "/workspace/operations/disputes" },
   ] });

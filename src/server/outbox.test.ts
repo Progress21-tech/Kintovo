@@ -17,7 +17,6 @@ describe("outbox (database)", { skip: !enabled && "DATABASE_URL is not set" }, (
   const users: string[] = [];
 
   before(async () => {
-    delete process.env.PAGA_ENABLE_SANDBOX;
     ({ db } = await import("./db"));
     outbox = await import("./outbox");
     outbox.registerOutboxHandler(`${run}.ok`, async (payload) => { calls[String(payload.n)] = (calls[String(payload.n)] ?? 0) + 1; return "worked"; });
@@ -27,7 +26,6 @@ describe("outbox (database)", { skip: !enabled && "DATABASE_URL is not set" }, (
 
   after(async () => {
     await db.outboxEvent.deleteMany({ where: { OR: [{ idempotencyKey: { startsWith: run } }, { idempotencyKey: { contains: run } }] } });
-    await db.pagaAccount.deleteMany({ where: { userId: { in: users } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
   });
 
@@ -97,21 +95,15 @@ describe("outbox (database)", { skip: !enabled && "DATABASE_URL is not set" }, (
     assert.equal(outbox.backoffDelayMs(99), 12 * 60 * 60_000);
   });
 
-  test("Paga handlers do nothing (and never call Paga) while Paga is disabled", async () => {
-    const { OUTBOX_TYPES, outboxKeys } = await import("./outbox-handlers");
-    const user = await db.user.create({ data: { name: "Outbox Test", email: `${run}@example.test`, passwordHash: "x" } });
-    users.push(user.id);
-    const provisionKey = outboxKeys.provision("user", user.id);
-    await outbox.enqueue(db, { type: OUTBOX_TYPES.pagaProvision, idempotencyKey: provisionKey, payload: { kind: "user", id: user.id } });
-    await outbox.processOutbox({ onlyKey: provisionKey });
-    const provision = await read(provisionKey);
-    assert.equal(provision.status, "DONE");
-    assert.match(provision.note ?? "", /not enabled/);
-    assert.equal((await db.pagaAccount.findUnique({ where: { userId: user.id } }))?.status, "PENDING", "the pending account record still exists for later provisioning");
-
-    const missingKey = outboxKeys.compensation(`${run}-missing`);
-    await outbox.enqueue(db, { type: OUTBOX_TYPES.pagaCompensation, idempotencyKey: missingKey, payload: { obligationId: `${run}-missing` } });
-    await outbox.processOutbox({ onlyKey: missingKey });
-    assert.match((await read(missingKey)).note ?? "", /no longer exists/);
+  test("events left from the removed wallet provider are closed quietly, never retried", async () => {
+    await import("./outbox-handlers");
+    for (const type of ["paga.provision", "paga.compensation", "paga.startPayout", "paga.usdTopUp"]) {
+      const key = `${type}:${run}`;
+      await outbox.enqueue(db, { type, idempotencyKey: key, payload: {} });
+      await outbox.processOutbox({ onlyKey: key });
+      const row = await read(key);
+      assert.equal(row.status, "DONE", type);
+      assert.match(row.note ?? "", /removed/);
+    }
   });
 });
