@@ -4,39 +4,70 @@ export default function TermsPage() {
   return <main className="wrap prose-page">
     <span className="eyebrow">Version {termsVersion}</span>
     <h1>Terms of Service</h1>
-    <p className="lead">These terms describe how the Kintovo service works and what you agree to when you use it.</p>
-    <div className="legal-note">Kintovo is a marketplace. It does not hold your money, it is not an escrow service, and it does not claim any regulatory licence or approval.</div>
+    <p className="lead">These terms describe how the Kintovo service works and what you agree to when you create an account or use it. Please read them with the <a className="text-link" href="/privacy">Privacy Notice</a>.</p>
+    <div className="legal-note">Kintovo is a marketplace that connects businesses with Specialists and Creators. It does not hold your money, it is not an escrow service, and it does not claim any regulatory licence or approval.</div>
 
-    <h2>1. The service and accounts</h2>
-    <p>Kintovo provides business, Specialist and Creator workspaces for project discovery, talent review, proposals, agreements, campaign coordination, delivery records, payments, support and reporting. You must give accurate account and profile information, keep your sign-in details safe, and use only the workspaces and permissions assigned to you.</p>
+    <h2>1. Who can use Kintovo</h2>
+    <p>You must be at least 18 years old and able to enter a binding contract. If you use Kintovo for a business, you confirm that you are authorised to act for it, and the business is bound by these terms. You must give accurate account and profile information, keep it up to date, and keep your sign-in details safe. You are responsible for activity on your account. Tell us promptly through Settings and Support if you think your account has been misused.</p>
 
-    <h2>2. Review, publication and identity verification</h2>
-    <p>Business project goals may be reviewed before matching. Specialist and Creator profiles and evidence may be reviewed before publication. A review or published profile is not a guarantee of identity, skill, suitability, future performance or business results.</p>
-    <p>Before you accept an agreement that includes payment, Kintovo asks you to verify your identity. Professionals verify with a Bank Verification Number (BVN) or National Identification Number (NIN) and a live photo check. Businesses are verified against the Corporate Affairs Commission (CAC) register, and the person verifying must be one of the listed directors. These checks are carried out through our identity verification provider, Prembly. A check may be sent to Kintovo staff for review, and Kintovo may refuse, restrict or withdraw verification where the information does not match or the checks are not passed. Verification is a check of the information supplied; it is not an endorsement of any person or business.</p>
+    <h2>2. Account types and roles</h2>
+    <p>Kintovo has business, Specialist and Creator workspaces. Within a business, members have roles: owners and admins manage the organisation, and only members allowed to approve spending can accept agreements and pay. Use only the workspaces and permissions assigned to you.</p>
 
-    <h2>3. Projects, campaigns and feedback</h2>
-    <p>Each project engagement uses a versioned agreement accepted by both sides, recording the scope, deliverables, amount, deadlines, acceptance criteria, revisions and applicable rights. Disputes and support complaints are recorded for review. After completed work, each participant may submit one rating for the other party; ratings must be accurate, relevant and based on the recorded work.</p>
+    <h2>3. Review and publication</h2>
+    <p>Business project goals are reviewed by Kintovo before they are opened to Specialists. Specialist and Creator profiles are published only after their portfolio and authorship evidence has been reviewed. A review or a published profile is not a guarantee of identity, skill, suitability, future performance or business results. Kintovo may decline or withdraw a brief or profile that is inaccurate, incomplete or breaks these terms, and will tell you why.</p>
+
+    <h2>4. Finding work and making proposals</h2>
+    <p>A business can find published Specialists, shortlist them and invite them to a project. A published Specialist can also see approved project goals and express interest. In both cases the Specialist makes a proposal setting out the scope, deliverables, amount, deadline and acceptance criteria. The business can accept it, make a counter-offer or decline it.</p>
+    <p>Each Specialist has a level, set and raised through Kintovo&apos;s assessments. Each level has a maximum fee per project for each currency (a fee ceiling). Proposals and counter-offers must stay within the ceiling for the Specialist&apos;s level. Negotiation is allowed within it.</p>
+
+    <h2>5. Agreements</h2>
+    <p>When a proposal is accepted, Kintovo creates a versioned agreement recording the scope, deliverables, amount, deadlines, acceptance criteria, revisions and the rights in the work. It becomes binding between the business and the Specialist when both accept it in Kintovo. Changes need a new version accepted by both. Kintovo is not a party to the agreement between the business and the Specialist and does not guarantee either side&apos;s performance; it provides the tools, the records and the review process described here.</p>
+    <p>Unless the agreement says otherwise, rights in the delivered work pass to the business once the milestone for that work has been paid, and the Specialist may show the work in their portfolio unless the agreement makes it confidential.</p>
+
+    <h2>6. Identity and business verification</h2>
+    <p>Before you accept an agreement that includes payment, Kintovo asks you to verify your identity:</p>
+    <ul>
+      <li><strong>Specialists</strong> verify with a Bank Verification Number (BVN) or National Identification Number (NIN), and a check that the person is the holder of that ID. An ID can verify only one Kintovo account.</li>
+      <li><strong>Businesses</strong> are verified against the Corporate Affairs Commission (CAC) register. The person verifying must have verified their own identity and be listed as a director. If a verified business changes its name, it is reviewed again.</li>
+    </ul>
+    <p>These checks are carried out through our verification provider, Prembly. Some results are decided automatically and others are sent to a Kintovo reviewer, who records a reason for each decision. Kintovo may refuse, restrict or withdraw verification where the information does not match, the checks are not passed, or there are signs of fraud. Verification is a check of the information supplied, not an endorsement. You can ask for a review of a verification decision through Settings and Support.</p>
+
+    <h2>7. Payments</h2>
+    <p><strong>How a milestone is paid.</strong> A business pays for a milestone after it approves the delivered work. Payment is collected by our payment processor, Paystack. The Specialist receives the full agreed milestone amount. Kintovo&apos;s fee, any VAT on that fee, and a disclosed payment processing charge are added on top and paid by the business. Every amount is shown before you pay. The fee rate that applies is the one shown in the agreement when both parties accepted it.</p>
+    <p><strong>Payout accounts.</strong> A Specialist is paid to a bank account registered in Kintovo. It must be in the name of the verified Specialist. If the bank&apos;s name for the account does not match, a Kintovo reviewer must approve the account before it can be used, and may ask for evidence such as a recent bank statement.</p>
+    <p><strong>Settlement.</strong> The Specialist&apos;s share is paid out on Paystack&apos;s settlement schedule. A milestone is shown as paid out once Kintovo&apos;s finance team has confirmed the settlement.</p>
+    <p><strong>Not escrow.</strong> Kintovo does not hold funds for you, does not provide escrow or conditional release, and does not pay interest. Money is collected only after work is approved.</p>
+    <p><strong>Card and bank details.</strong> Card details are entered on Paystack&apos;s payment page and are never received or stored by Kintovo. Kintovo does not store full bank account numbers.</p>
+    <p><strong>Refunds, disputes and chargebacks.</strong> Either party can open a dispute about a milestone from the project workspace. While a dispute is open, payment for that milestone is held. Refunds are decided by Kintovo&apos;s finance team under the agreement and are returned to the original payment method through Paystack. If a payment is reversed by a card issuer or bank, Kintovo may hold related payments and recover amounts owed. A duplicate payment is refunded in full.</p>
+    <p><strong>Taxes.</strong> Each party is responsible for its own taxes on amounts it pays or receives, except VAT that Kintovo charges on its own fee.</p>
+    <p><strong>Current availability.</strong> Payments currently run in test mode for a limited group of test accounts while the service is prepared for launch. Test payments use test cards and do not move real money. Live payments will be enabled only after the provider and regulatory arrangements are in place, and these terms will be updated before then.</p>
+
+    <h2>8. Campaigns</h2>
     <p>Creator referral clicks are tracked by Kintovo. Conversion entries may be submitted manually and reviewed; manual attribution is not provider-verified sales data. A campaign bonus is recorded only when the attribution review approves it.</p>
 
-    <h2>4. Payments</h2>
-    <p><strong>How a milestone is paid.</strong> A business pays for a milestone after it approves the delivered work. Payment is collected by our payment processor, Paystack. The professional receives the full agreed milestone amount. Kintovo&apos;s fee, any VAT on that fee, and a disclosed payment processing charge are added on top and paid by the business. Every amount is shown before you pay. The fee rate that applies is the one shown in the agreement when both parties accepted it.</p>
-    <p><strong>Settlement.</strong> The professional&apos;s share is paid to the bank account they registered, on Paystack&apos;s settlement schedule. A payout bank account must be in the name of the verified professional; an account whose name does not match is reviewed by Kintovo before it can be used.</p>
-    <p><strong>Not escrow.</strong> Kintovo does not hold funds on your behalf, does not provide escrow or conditional release, and does not pay interest. Money is collected only after work is approved.</p>
-    <p><strong>Card and bank details.</strong> Card details are entered on Paystack&apos;s payment page and are never received or stored by Kintovo. Kintovo does not store full bank account numbers.</p>
-    <p><strong>Refunds, disputes and chargebacks.</strong> If a milestone is disputed, payment is held until the dispute is resolved. Refunds are decided by Kintovo&apos;s finance team under the agreement and are returned to the original payment method through Paystack. If a payment is reversed by a card issuer or bank, Kintovo may hold related payments and recover amounts owed.</p>
-    <p><strong>Current availability.</strong> Payments currently run in test mode for a limited group of test accounts while the service is prepared for launch. Test payments use test cards and do not move real money. Live payments will be enabled only after the provider and regulatory arrangements are in place, and these terms will be updated before then.</p>
-    <p><strong>Fee ceilings.</strong> Proposal amounts are subject to the fee ceiling set for a Specialist&apos;s level and currency. Assessment decisions may raise a Specialist&apos;s level. Negotiation remains available within the applicable ceiling.</p>
+    <h2>9. Ratings, complaints and support</h2>
+    <p>After completed work, each participant may submit one rating for the other party. Ratings must be accurate, relevant and based on the recorded work. You can contact Operations through Settings and Support, or report a delivery issue from the project workspace. Complaints are recorded and answered by a person.</p>
 
-    <h2>5. Complaints, restrictions and account records</h2>
-    <p>You can contact Operations through Settings and Support, or report a delivery issue from the project workspace. Kintovo may suspend access while a matter is reviewed and may permanently ban an account for serious or repeated abuse. A ban blocks the account from signing in. Records and audit history of banned accounts are kept.</p>
+    <h2>10. Acceptable use</h2>
+    <p>You are responsible for the content and links you submit, for having permission to share them, and for respecting confidentiality, intellectual-property, privacy and advertising obligations that apply to your work. You must not:</p>
+    <ul>
+      <li>submit unlawful, deceptive, abusive or harmful material;</li>
+      <li>use another person&apos;s account, identity, ID number or bank account, or verify on someone else&apos;s behalf;</li>
+      <li>arrange to take payment for work found through Kintovo outside Kintovo to avoid its fees;</li>
+      <li>try to get around account restrictions, verification, fee ceilings or security controls; or</li>
+      <li>use Kintovo for money laundering, fraud or any other unlawful purpose.</li>
+    </ul>
 
-    <h2>6. Content and acceptable use</h2>
-    <p>You are responsible for the content and links you submit, for having permission to share them, and for respecting confidentiality, intellectual-property, privacy and advertising obligations that apply to your work. Do not submit unlawful, deceptive, abusive or harmful material, try to get around account restrictions or verification, or use another person&apos;s account, identity or data.</p>
+    <h2>11. Suspension and ending your account</h2>
+    <p>Kintovo may suspend access while a matter is reviewed, and may permanently close an account for serious or repeated breaches of these terms, fraud, or where the law requires. We will tell you the reason unless the law prevents it. You can stop using Kintovo at any time and ask us to close your account through Settings and Support. Closing an account does not cancel agreements or payments already in progress, and records we must keep by law are kept as described in the Privacy Notice.</p>
 
-    <h2>7. Service limits and changes</h2>
-    <p>Kintovo does not guarantee a match, engagement, campaign result, payment or business outcome. Features may change as the service develops. Where the law gives you rights that cannot be excluded, nothing in these terms limits them.</p>
+    <h2>12. Liability</h2>
+    <p>Kintovo provides the service with reasonable care and skill, but does not guarantee a match, engagement, campaign result, payment or business outcome, or that the service will be uninterrupted. Kintovo is not responsible for the work, conduct or payments of businesses, Specialists or Creators. To the extent the law allows, Kintovo is not liable for indirect or consequential losses, or for loss of profit or data. Its total liability to you for any claim is limited to the fees you paid Kintovo in the 12 months before the claim. Nothing in these terms limits liability for fraud, for death or personal injury caused by negligence, or any other liability, or any right you have, that cannot be limited or excluded by law.</p>
 
-    <h2>8. Acceptance and versioning</h2>
-    <p>Creating an account and continuing to use the workspace require acceptance of the current Terms of Service and acknowledgement of the current Privacy Notice. Kintovo records the versions you accepted and when. When a version changes, you will be asked to accept the new version before continuing.</p>
+    <h2>13. Governing law and disputes</h2>
+    <p>These terms are governed by the laws of the Federal Republic of Nigeria. If you have a dispute with Kintovo, please raise it through Settings and Support first so we can try to resolve it. If it cannot be resolved, the courts of Nigeria have jurisdiction.</p>
+
+    <h2>14. Changes to these terms</h2>
+    <p>Features may change as the service develops. When these terms change, the version number changes and you will be asked to accept the new version before you continue. Kintovo records the versions you accepted and when.</p>
   </main>;
 }
