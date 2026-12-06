@@ -12,6 +12,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
+import { SandboxTestingPanel } from "@/components/SandboxTestingPanel";
 
 const statusClass: Record<string, string> = {
   DRAFT: "", SUBMITTED: "blue", IN_REVIEW: "amber", MATCHING: "coral",
@@ -57,6 +58,7 @@ export default async function WorkspacePage() {
       <Link className="button button-primary dashboard-create" href={primaryHref}><span aria-hidden="true">+</span> {primaryLabel}</Link>
     </div>
 
+    <SandboxTestingPanel user={user} business={hasBusiness} professional={hasProfessional || hasCreator} />
     <section className="account-context-grid" aria-label="Your Kintovo workspaces">
       {hasBusiness && <Link className="account-context-card" href="/workspace/organisations">
         <span className="context-card-icon"><Briefcase size={17} aria-hidden="true" /> Business</span>

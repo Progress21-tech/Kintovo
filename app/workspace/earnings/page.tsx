@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
+import { pagaWalletVisible } from "@/server/paga-legacy";
 import { PagaAccountRetryForm, PagaBalanceRefreshForm, PagaBankDestinationForm } from "./PagaWalletSettings";
 import { WithdrawalRequestForm } from "./WithdrawalRequestForm";
 
@@ -12,6 +13,7 @@ function formatNgn(minor: bigint | null) {
 
 export default async function EarningsPage() {
   const user = await requireUser();
+  if (!pagaWalletVisible()) return <main className="app-main"><PageHeader eyebrow="Payments" title="Wallet and payouts" description="This Paga wallet screen has been retired. Milestone payments now go straight from the business to the professional after the business approves the work." /><section className="panel empty-state"><div><span className="empty-icon">◉</span><h3>Nothing to do here</h3><p>See <a href="/workspace/payments">Payments</a> for milestone payments. Any earlier wallet records are kept, and Finance can still see them.</p></div></section></main>;
   const [specialist, creator, obligations, withdrawals, pagaAccount, defaultBank] = await Promise.all([
     db.professionalProfile.findUnique({ where: { userId: user.id }, select: { id: true } }),
     db.creatorProfile.findUnique({ where: { userId: user.id }, select: { id: true } }),

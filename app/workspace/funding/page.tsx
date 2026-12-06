@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
+import { pagaWalletVisible } from "@/server/paga-legacy";
 import { PagaAccountProvisionForm } from "./PagaAccountProvisionForm";
 import { UsdFundingForm } from "./UsdFundingForm";
 import { UsdFundingVerificationForm } from "./UsdFundingVerificationForm";
@@ -13,6 +14,7 @@ function formatNgn(minor: bigint | null) {
 
 export default async function FundingPage() {
   const user = await requireUser();
+  if (!pagaWalletVisible()) return <main className="app-main"><PageHeader eyebrow="Payments" title="Add funds" description="This Paga wallet screen has been retired. Milestone payments now go straight from the business to the professional after the business approves the work." /><section className="panel empty-state"><div><span className="empty-icon">◉</span><h3>Nothing to do here</h3><p>See <a href="/workspace/payments">Payments</a> for milestone payments. Any earlier wallet records are kept, and Finance can still see them.</p></div></section></main>;
   const membership = await db.organisationMembership.findFirst({
     where: { userId: user.id, role: { in: ["OWNER", "ADMIN"] } },
     include: { organisation: { include: { pagaAccount: true } } },
