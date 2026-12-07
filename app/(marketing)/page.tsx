@@ -53,7 +53,6 @@ export default function HomePage() {
 
     <section className="wrap home-section home-problem">
       <div className="home-heading">
-        <span className="eyebrow">The problem</span>
         <h2>Most teams know the goal.<br />Few know who to hire.</h2>
       </div>
       <div className="problem-grid">
@@ -66,7 +65,6 @@ export default function HomePage() {
     <section className="home-band" id="how-it-works">
       <div className="wrap">
         <div className="home-heading home-heading-inverse">
-          <span className="eyebrow">How it works</span>
           <h2>From goal to delivered work.<br /><span>People stay in charge.</span></h2>
         </div>
         <div className="bento">
@@ -99,7 +97,6 @@ export default function HomePage() {
 
     <section className="wrap home-section">
       <div className="home-heading">
-        <span className="eyebrow">Two ways to engage</span>
         <h2>Hire one specialist,<br />or build a team.</h2>
       </div>
       <div className="path-grid">
@@ -110,7 +107,6 @@ export default function HomePage() {
 
     <section className="wrap home-section">
       <div className="home-heading">
-        <span className="eyebrow">Who it is for</span>
         <h2>Built for both sides<br />of the work.</h2>
       </div>
       <div className="audience-grid">
@@ -122,7 +118,6 @@ export default function HomePage() {
 
     <section className="wrap home-section home-faq" aria-labelledby="faq-title">
       <div className="home-heading">
-        <span className="eyebrow">Questions</span>
         <h2 id="faq-title">Before you start</h2>
       </div>
       <div className="faq-list">{faqs.map((item, index) => <details key={item.q} open={index === 0}><summary>{item.q}</summary><p>{item.a}</p></details>)}</div>
