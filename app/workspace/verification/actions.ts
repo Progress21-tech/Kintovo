@@ -6,7 +6,7 @@ import { actionError, issueMessage } from "@/server/action-feedback";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { sandboxFeatures } from "@/server/finance/sandbox";
-import { applyLivenessSession, KycError, submitBusinessVerification, submitIndividualIdentity } from "@/server/finance/kyc";
+import { applyLivenessSession, KycError, submitBusinessVerification, submitIdentityWithSelfie } from "@/server/finance/kyc";
 import { PayoutAccountError, registerPayoutAccount } from "@/server/finance/payout-accounts";
 import { ProviderConfigError } from "@/server/finance/provider-http";
 
@@ -30,12 +30,13 @@ export async function submitIdentityAction(formData: FormData) {
   const input = z.object({
     idType: z.enum(["BVN", "NIN"]),
     idNumber: z.string().trim().regex(/^\d{11}$/, "Enter the 11-digit number."),
+    selfie: z.string().min(1, "Take a selfie first.").max(2_000_000, "That photo is too large. Take another one.").startsWith("data:image/", "Take a selfie first."),
     consent: z.literal("on"),
   }).safeParse(Object.fromEntries(formData.entries()));
   if (!input.success) return actionError(issueMessage(input.error, "Check the details and try again."));
   let failure: string | null = null;
   try {
-    await submitIndividualIdentity(user.id, { idType: input.data.idType, idNumber: input.data.idNumber });
+    await submitIdentityWithSelfie(user.id, { idType: input.data.idType, idNumber: input.data.idNumber, image: input.data.selfie });
   } catch (error) {
     failure = knownMessage(error);
     if (!failure) throw error;

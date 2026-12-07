@@ -83,6 +83,10 @@ class FakePrembly {
   sessions = new Map<string, { verification_status: string; confidence_score: number; user_ref: string }>();
   sessionDown = false;
   calls = 0;
+  /** Selfie flow: face match result, liveness score, or "no face" (HTTP 422). */
+  faceMatch = true;
+  livenessPct = 96;
+  noFace = false;
   person = { firstName: "Ada", lastName: "Okafor", middleName: "Lovelace" };
   company: Record<string, unknown> = { company_name: "BRIGHTWORKS STUDIO LIMITED", company_status: "ACTIVE", directors: [{ firstname: "BOLA", surname: "BUSINESS" }, { name: "TEMI ADE" }] };
   handle(url: URL, method: string): { status: number; json: unknown } {
@@ -97,6 +101,11 @@ class FakePrembly {
     if (queued) return queued;
     const ref = { reference: `prembly_${randomUUID().slice(0, 8)}` };
     if (url.pathname.includes("cac_basic")) return { status: 200, json: { status: true, response_code: "00", message: "Verification successful (test data)", verification: { status: "VERIFIED", ...ref }, data: { ...this.company, rc_number: "1234567", company_type: "RC" } } };
+    if (url.pathname.includes("_w_face/")) {
+      if (this.noFace) return { status: 422, json: { status: false, message: "No face detected" } };
+      return { status: 200, json: { status: true, response_code: "00", verification: { status: "VERIFIED", ...ref }, data: { ...this.person, dateOfBirth: "1990-01-01", photo: "BASE64PHOTO", face_data: { status: this.faceMatch, message: this.faceMatch ? "Face Match" : "Face Mismatch", confidence: 0.91, response_code: "00" } } } };
+    }
+    if (url.pathname.includes("liveliness_check")) return { status: 200, json: { status: true, response_code: "00", data: { confidence: this.livenessPct / 100, confidence_in_percentage: this.livenessPct } } };
     if (url.pathname.includes("aml_screening")) return { status: 200, json: { status: true, response_code: "00", verification: { status: "VERIFIED", ...ref }, data: { is_pep: false, is_sanctioned: false, is_fatf: false, rule_evaluation: { risk_level: "low", requires_manual_review: false } } } };
     return { status: 200, json: { status: true, response_code: "00", message: "Verification successful (test data)", verification: { status: "VERIFIED", ...ref }, data: { ...this.person, dateOfBirth: "1990-01-01", phoneNumber: "08000000000" } } };
   }
@@ -359,6 +368,64 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     const notDirector = await kyc.submitBusinessVerification(third.id, owner, { rcNumber: "1234568", companyType: "RC" });
     prembly.company = before;
     assert.deepEqual([notDirector.status, notDirector.reasonCode], ["REQUIRES_REVIEW", "SUBMITTER_NOT_LISTED_DIRECTOR"]);
+  });
+
+  // ---------------------------------------------------------------- Prembly: selfie face check
+
+  test("selfie: ID + face match + liveness pass → VERIFIED without admin review; the photo is never stored", async () => {
+    const SELFIE = `data:image/jpeg;base64,${"Q".repeat(4000)}`;
+    await setSetting("kyc_policy", {}); // the default policy: liveness and face match required
+    try {
+      const user = await newUser("Ada Lovelace Okafor");
+      const r = await kyc.submitIdentityWithSelfie(user.id, { idType: "NIN", idNumber: "44444444441", image: SELFIE });
+      assert.deepEqual([r.status, r.reasonCode], ["VERIFIED", null]);
+      const v = await verificationOf(user.id);
+      assert.equal(v.level, "ID+LIVENESS");
+      const checks = await db.financialVerificationCheck.findMany({ where: { verificationId: v.id } });
+      assert.deepEqual(checks.map((c) => `${c.checkType}:${c.outcome}`).sort(), ["FACE_LIVENESS:PASSED", "FACE_MATCH:PASSED", "NIN:PASSED"]);
+      const stored = JSON.stringify([checks, await db.auditLog.findMany({ where: { entityId: v.id } }), await db.providerCallLog.findMany({ where: { provider: "PREMBLY", createdAt: { gte: started } } })]);
+      assert.ok(!stored.includes("data:image") && !stored.includes("QQQQ"), "the selfie is never stored");
+      assert.ok(!stored.includes("44444444441") && !stored.includes("BASE64PHOTO"), "neither the NIN nor the ID photo is stored");
+    } finally {
+      await setSetting("kyc_policy", { requireFaceMatch: false });
+    }
+  });
+
+  test("selfie: a face mismatch or no face lets the person retry; borderline liveness goes to review", async () => {
+    const selfie = (c: string) => `data:image/jpeg;base64,${c.repeat(4000)}`;
+    await setSetting("kyc_policy", {});
+    try {
+      const a = await newUser("Ada Lovelace Okafor");
+      prembly.faceMatch = false;
+      const miss = await kyc.submitIdentityWithSelfie(a.id, { idType: "BVN", idNumber: "44444444442", image: selfie("A") });
+      assert.deepEqual([miss.status, miss.reasonCode], ["NOT_STARTED", "FACE_NOT_MATCHED"]);
+      const again = await kyc.submitIdentityWithSelfie(a.id, { idType: "BVN", idNumber: "44444444442", image: selfie("A") });
+      assert.equal(again.duplicate, true, "the same photo again is not re-sent (no second billed call)");
+      prembly.faceMatch = true;
+      const ok = await kyc.submitIdentityWithSelfie(a.id, { idType: "BVN", idNumber: "44444444442", image: selfie("B") });
+      assert.equal(ok.status, "VERIFIED", "a new selfie that matches verifies the person");
+
+      const b = await newUser("Ada Lovelace Okafor");
+      prembly.noFace = true;
+      const noFace = await kyc.submitIdentityWithSelfie(b.id, { idType: "NIN", idNumber: "44444444443", image: selfie("C") });
+      prembly.noFace = false;
+      assert.deepEqual([noFace.status, noFace.reasonCode], ["NOT_STARTED", "FACE_NOT_DETECTED"]);
+      const bChecks = await db.financialVerificationCheck.findMany({ where: { verification: { userId: b.id } } });
+      assert.ok(!bChecks.some((c) => c.outcome === "PASSED"), "an unusable photo never records a passed ID check");
+
+      const c = await newUser("Ada Lovelace Okafor");
+      prembly.livenessPct = 80;
+      const borderline = await kyc.submitIdentityWithSelfie(c.id, { idType: "NIN", idNumber: "44444444444", image: selfie("D") });
+      prembly.livenessPct = 96;
+      assert.deepEqual([borderline.status, borderline.reasonCode], ["REQUIRES_REVIEW", "LIVENESS_BORDERLINE"]);
+
+      await assert.rejects(kyc.submitIdentityWithSelfie(a.id, { idType: "NIN", idNumber: "44444444445", image: "data:image/gif;base64,AAAA" }).then(() => { throw new Error("verified users return early"); }), /verified users return early/);
+      const d = await newUser("Ada Lovelace Okafor");
+      await assert.rejects(kyc.submitIdentityWithSelfie(d.id, { idType: "NIN", idNumber: "44444444446", image: "data:image/gif;base64,AAAA" }), /clear photo/);
+    } finally {
+      prembly.faceMatch = true; prembly.noFace = false; prembly.livenessPct = 96;
+      await setSetting("kyc_policy", { requireFaceMatch: false });
+    }
   });
 
   // ---------------------------------------------------------------- Paystack: payout accounts

@@ -63,11 +63,16 @@ export class PremblySandbox {
   /** Calls a verification channel and maps the outcome; transport errors become retryable outcomes. */
   private async verify(operation: string, path: string, body: Record<string, unknown>, reference: string): Promise<IdentityCheckResult> {
     try {
-      const result = await providerCall({ provider: PROVIDER, environment: "SANDBOX", operation, method: "POST", baseUrl: BASE_URL, path, headers: { "X-API-Key": this.secretKey }, body, reference }, { acceptStatuses: [400, 402] });
+      // 422 is the biometric channels' "no face detected / unreadable image / failed liveness".
+      const result = await providerCall({ provider: PROVIDER, environment: "SANDBOX", operation, method: "POST", baseUrl: BASE_URL, path, headers: { "X-API-Key": this.secretKey }, body, reference }, { acceptStatuses: [400, 402, 422] });
       const code = text(result.json.response_code);
-      const mapped = result.httpStatus === 402 ? { outcome: "INSUFFICIENT_BALANCE" as const, reasonCode: "PROVIDER_BALANCE_LOW" } : outcomeForCode(code);
+      const mapped = result.httpStatus === 402 ? { outcome: "INSUFFICIENT_BALANCE" as const, reasonCode: "PROVIDER_BALANCE_LOW" }
+        : result.httpStatus === 422 ? { outcome: "FAILED" as const, reasonCode: "FACE_NOT_DETECTED" }
+        : outcomeForCode(code);
       const verification = asRecord(result.json.verification);
-      return { ...mapped, providerReference: text(verification.reference) ?? text(verification.verification_id), data: mapped.outcome === "PASSED" ? asRecord(result.json.data) : {} };
+      // Data is kept for a pass, and for a 200 without a response code (some biometric channels).
+      const keepData = mapped.outcome === "PASSED" || (result.httpStatus === 200 && code === null);
+      return { ...mapped, providerReference: text(verification.reference) ?? text(verification.verification_id), data: keepData ? asRecord(result.json.data) : {} };
     } catch (error) {
       if (error instanceof ProviderRateLimitedError) return { outcome: "RATE_LIMITED", reasonCode: "PROVIDER_RATE_LIMITED", providerReference: null, data: {}, waitSeconds: error.waitSeconds };
       if (error instanceof ProviderUnavailableError) return { outcome: "UNAVAILABLE", reasonCode: "PROVIDER_UNAVAILABLE", providerReference: null, data: {} };
@@ -88,6 +93,40 @@ export class PremblySandbox {
     if (!/^[A-Za-z0-9]{1,20}$/.test(rcNumber) || !/^(BN|RC|IT|LP|LLP)$/.test(companyType)) return Promise.resolve<IdentityCheckResult>({ outcome: "INVALID_INPUT", reasonCode: "CAC_FORMAT", providerReference: null, data: {} });
     return this.verify("cac_basic", "/api/v1/verification/api/cac_basic/", { rc_number: rcNumber, company_type: companyType }, reference);
   }
+  /**
+   * ID lookup plus a face match of the selfie against the photo on the BVN/NIN record, in one
+   * call (docs.prembly.com/guides/products/biometrics/channels: `bvn_w_face`, `nin_w_face`).
+   * The image is a JPEG/PNG data URI; it is sent to Prembly and never stored by Kintovo.
+   * `face` is the provider's own match decision (`face_data.status` with response code 00);
+   * Prembly says the confidence score has no universal cut-off, so it is recorded, not used.
+   */
+  async verifyIdWithFace(idType: "BVN" | "NIN", number: string, image: string, reference: string): Promise<IdentityCheckResult & { face: { matched: boolean | null; confidence: number | null } }> {
+    if (!/^\d{11}$/.test(number)) return { outcome: "INVALID_INPUT", reasonCode: `${idType}_FORMAT`, providerReference: null, data: {}, face: { matched: null, confidence: null } };
+    if (!isSelfieImage(image)) return { outcome: "INVALID_INPUT", reasonCode: "FACE_IMAGE_INVALID", providerReference: null, data: {}, face: { matched: null, confidence: null } };
+    const path = idType === "BVN" ? "/api/v1/verification/api/bvn_w_face/" : "/api/v1/verification/api/nin_w_face/";
+    const result = await this.verify(idType === "BVN" ? "bvn_w_face" : "nin_w_face", path, { number, image }, reference);
+    const faceData = asRecord(result.data.face_data ?? asRecord(result.data.nin_data).face_data ?? asRecord(result.data.bvn_data).face_data);
+    const status = faceData.status;
+    const matched = typeof status === "boolean" ? status && (text(faceData.response_code) ?? "00") === "00" : null;
+    const score = Number(faceData.confidence);
+    return { ...result, face: { matched: result.outcome === "PASSED" ? matched : null, confidence: Number.isFinite(score) ? score : null } };
+  }
+
+  /**
+   * Passive liveness on the same selfie (`liveliness_check`): is this a live face rather than a
+   * photo of a photo or a screen. Returns the 0–100 confidence the policy thresholds apply to.
+   */
+  async checkLiveness(image: string, reference: string): Promise<{ outcome: VerificationCheckOutcome; reasonCode: string | null; confidence: number | null; providerReference: string | null }> {
+    if (!isSelfieImage(image)) return { outcome: "INVALID_INPUT", reasonCode: "FACE_IMAGE_INVALID", confidence: null, providerReference: null };
+    const result = await this.verify("liveliness_check", "/api/v1/verification/api/liveliness_check/", { image }, reference);
+    const raw = result.data.confidence_in_percentage ?? result.data.confidence;
+    const num = Number(raw);
+    const pct = raw === undefined || raw === null || !Number.isFinite(num) ? null : Math.max(0, Math.min(100, Math.round(result.data.confidence_in_percentage === undefined && num <= 1 ? num * 100 : num)));
+    // A completed check with a score is a result, whether or not a response code came with it.
+    const completed = pct !== null && (result.outcome === "PASSED" || result.reasonCode === "UNRECOGNISED_RESPONSE");
+    return { outcome: completed ? "PASSED" : result.outcome, reasonCode: completed ? "OK" : result.reasonCode, confidence: pct, providerReference: result.providerReference };
+  }
+
   /**
    * AML / PEP / sanctions screening. Path from the API reference; Prembly's guide lists different
    * paths (docs/finance/24 §6). Only runs when the approved compliance policy turns it on.
@@ -137,6 +176,11 @@ export class PremblySandbox {
     const eventId = text(value.event_id) ?? (sessionId ? `session:${sessionId}` : null) ?? text(headers.get("prembly-reference")) ?? `sha256:${createHash("sha256").update(rawBody).digest("hex")}`;
     return { eventId: eventId.slice(0, 200), type: type.slice(0, 100), sessionId };
   }
+}
+
+/** A JPEG or PNG data URI of a reasonable size (the browser resizes selfies before upload). */
+export function isSelfieImage(image: string) {
+  return /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) && image.length >= 2_000 && image.length <= 2_000_000;
 }
 
 let instance: PremblySandbox | null = null;
