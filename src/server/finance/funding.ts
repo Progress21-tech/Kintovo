@@ -42,10 +42,21 @@ type SettingsClient = Tx | typeof db;
  * payments (inSandboxPaymentScope), so real users are unaffected by sandbox testing.
  */
 export async function activePaymentModel(client: SettingsClient, parties: { organisationId: string; professionalUserId: string }): Promise<FundingModel | null> {
+  const mode = await paymentMode(client, parties);
+  return mode === "WALLET" ? null : mode;
+}
+
+/**
+ * The payment mode for these parties: a funding model (escrow or pay-after-approval through
+ * Paystack), WALLET (Paga virtual accounts, DR-004, src/server/wallet.ts), or null. Exactly one
+ * mode applies, so a milestone is never paid both ways.
+ */
+export type PaymentMode = FundingModel | "WALLET";
+export async function paymentMode(client: SettingsClient, parties: { organisationId: string; professionalUserId: string }): Promise<PaymentMode | null> {
   if (!(await inSandboxPaymentScope(client, parties))) return null;
   const row = await client.platformSetting.findUnique({ where: { key: PAYMENT_MODEL_SETTING } });
   const model = (row?.value as Record<string, unknown> | null)?.model;
-  return model === "THIRD_PARTY_ESCROW" || model === "PAY_AFTER_APPROVAL" ? model : null;
+  return model === "THIRD_PARTY_ESCROW" || model === "PAY_AFTER_APPROVAL" || model === "WALLET" ? model : null;
 }
 
 /**

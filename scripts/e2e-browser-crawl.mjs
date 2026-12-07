@@ -16,7 +16,7 @@ const OUT = process.env.OUT ?? "crawl-results.json";
 
 const ALL_ROUTES = [
   "/workspace", "/workspace/admin", "/workspace/admin/audit", "/workspace/admin/users", "/workspace/admin/webhooks",
-  "/workspace/agreements", "/workspace/campaigns", "/workspace/notifications",
+  "/workspace/agreements", "/workspace/campaigns", "/workspace/earnings", "/workspace/funding", "/workspace/notifications",
   "/workspace/operations", "/workspace/operations/assessments", "/workspace/operations/briefs", "/workspace/operations/campaigns",
   "/workspace/operations/complaints", "/workspace/operations/disputes", "/workspace/operations/finance", "/workspace/operations/settings",
   "/workspace/operations/trust", "/workspace/opportunities", "/workspace/organisations", "/workspace/payments", "/workspace/professional",

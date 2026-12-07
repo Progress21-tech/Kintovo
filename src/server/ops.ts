@@ -6,7 +6,7 @@ import { db } from "@/server/db";
  *
  * - `reportError` writes one JSON log line and, when SENTRY_DSN is set, sends the exception
  *   to Sentry so a person is alerted. Use it wherever an error is caught and the user is shown a
- *   message, but someone still has to act (a provider result that needs reconciliation, a webhook that
+ *   message, but someone still has to act (a Paga result that needs reconciliation, a webhook that
  *   could not be recorded). Context must be identifiers only: never emails, tokens or bank data.
  * - `runJob` wraps a scheduled job: it times the job, records the outcome as an AuditLog row
  *   (`JOB_RUN`, entityType `Job`) and reports failures. `jobFreshness` reads those rows so

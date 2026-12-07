@@ -203,7 +203,7 @@ await step(biz, "request revision", () => review("REVISION_REQUESTED", "QA: plea
 await step(spec, "resubmit milestone", () => submitMilestone("QA resubmission with caption timing fixed."));
 await step(biz, "approve milestone", () => review("APPROVED", "QA: approved, thank you."), { expectNoAlert: false });
 await step(biz, "financial records page after approval", async () => { await biz.goto(`${BASE}/workspace/payments`); }, { expectNoAlert: false });
-await step(spec, "payments page shows obligation", async () => { await spec.goto(`${BASE}/workspace/payments`); }, { expectNoAlert: false });
+await step(spec, "earnings page shows obligation", async () => { await spec.goto(`${BASE}/workspace/earnings`); }, { expectNoAlert: false });
 await step(biz, "complete project", async () => {
   await biz.goto(projectUrl);
   await biz.locator("button:has-text('Mark project complete')").first().click(); await biz.waitForTimeout(2500);

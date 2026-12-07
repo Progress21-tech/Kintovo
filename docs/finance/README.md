@@ -34,6 +34,7 @@ Prepared 2 December 2026. Architecture, provider research, compliance due dilige
 | | [27-stage5b-audit-fixes-2026-12-06.md](27-stage5b-audit-fixes-2026-12-06.md) | Fixes for all Critical and High findings (Preview sandbox gate, refund at-most-once, duplicate payments, processing charge, settlement confirmation, face match and one ID per account, KYB director link, lookup limits, reconciliation paging) |
 | | [28-payout-review-and-production-sandbox-2026-12-06.md](28-payout-review-and-production-sandbox-2026-12-06.md) | Payout-account review screen (M16), and the founder-approved production sandbox for named testers only |
 | | [29-paga-removal-and-policy-update-2026-12-06.md](29-paga-removal-and-policy-update-2026-12-06.md) | Paga removed from the application (tables kept), Terms and Privacy rewritten (version 2026-12-06), form borders |
+| | [30-dr004-wallet-model-2026-12-07.md](30-dr004-wallet-model-2026-12-07.md) | DR-004: the Paga virtual-account wallet model restored (founder decision), its conditions, and what was built |
 
 ## Key findings
 

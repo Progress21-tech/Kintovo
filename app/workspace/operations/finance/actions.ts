@@ -7,6 +7,8 @@ import { z } from "zod";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { createSimulatedSettlement } from "@/server/payments";
+import { approvePagaWithdrawal, reconcilePagaBankTransfer, reimburseReversedPagaWithdrawal } from "@/server/paga-payouts";
+import { reconcilePagaCompensationTransfer, transferApprovedMilestoneCompensation } from "@/server/paga-compensation";
 
 async function requireFinance() {
   const user = await requireUser();
@@ -92,4 +94,73 @@ export async function reconcileLedger() {
   });
   await db.auditLog.create({ data: { actorId: user.id, action: "PAYMENT_LEDGER_RECONCILED", entityType: "CompensationLedger", entityId: "global", metadata: { obligationsChecked: obligations.length, exceptions: exceptions.map((item) => item.reference) } } });
   revalidatePath("/workspace/operations/finance");
+}
+
+export async function reviewWithdrawalRequest(formData: FormData) {
+  const user = await requireFinance();
+  const input = z.object({ requestId: z.string().min(1), decision: z.enum(["APPROVED", "REJECTED"]), note: z.string().trim().min(8).max(1000) }).safeParse(Object.fromEntries(formData.entries()));
+  if (!input.success) return actionError(issueMessage(input.error, "Choose a decision and add a note."));
+  const request = await db.withdrawalRequest.findUnique({ where: { id: input.data.requestId }, select: { id: true, userId: true, status: true, reviewAfter: true, amount: true, currency: true } });
+  if (!request || request.status !== "PENDING_REVIEW" || request.reviewAfter > new Date()) return actionError("This withdrawal is not awaiting review, or its review period has not ended.");
+  if (input.data.decision === "APPROVED") {
+    try {
+      await approvePagaWithdrawal({ requestId: request.id, reviewerId: user.id, note: input.data.note });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Paga payout could not be started.";
+      await db.withdrawalRequest.updateMany({ where: { id: request.id, status: "PENDING_REVIEW" }, data: { reviewNote: `Approval blocked: ${reason}` } });
+    }
+  } else {
+    await db.$transaction(async (tx) => {
+      const changed = await tx.withdrawalRequest.updateMany({ where: { id: request.id, status: "PENDING_REVIEW", reviewAfter: { lte: new Date() } }, data: { status: "REJECTED", reviewedAt: new Date(), reviewerId: user.id, reviewNote: input.data.note } });
+      if (changed.count !== 1) return;
+      await tx.notification.create({ data: { category: "PAYMENT", userId: request.userId, title: "Withdrawal request rejected", body: `${input.data.note} The reserved amount is available again.` } });
+      await tx.auditLog.create({ data: { actorId: user.id, action: "WITHDRAWAL_REJECTED", entityType: "WithdrawalRequest", entityId: request.id, metadata: { amount: request.amount, currency: request.currency, note: input.data.note } } });
+    });
+  }
+  revalidatePath("/workspace/operations/finance");
+  revalidatePath("/workspace/earnings");
+}
+
+export async function reconcilePagaWithdrawal(formData: FormData) {
+  const user = await requireFinance();
+  const payoutId = z.string().min(1).safeParse(formData.get("payoutId"));
+  if (!payoutId.success) return actionError("This payout could not be found. Refresh the page and try again.");
+  try {
+    const result = await reconcilePagaBankTransfer(payoutId.data, user.id);
+    if (!result.confirmed) {
+      await db.pagaPayout.update({ where: { id: payoutId.data }, data: { failureReason: result.message } });
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Paga status check failed.";
+    await db.pagaPayout.updateMany({ where: { id: payoutId.data }, data: { failureReason: message.slice(0, 500) } });
+  }
+  revalidatePath("/workspace/operations/finance");
+  revalidatePath("/workspace/earnings");
+}
+
+export async function reimburseReversedWithdrawal(formData: FormData) {
+  const user = await requireFinance();
+  const input = z.object({ payoutId: z.string().min(1), note: z.string().trim().min(12).max(1000) }).safeParse(Object.fromEntries(formData.entries()));
+  if (!input.success) return actionError(issueMessage(input.error, "Add a note explaining the reimbursement."));
+  try {
+    const result = await reimburseReversedPagaWithdrawal(input.data.payoutId, user.id, input.data.note);
+    await db.pagaPayout.updateMany({ where: { id: input.data.payoutId, reimbursedAt: null }, data: { failureReason: result.message } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Paga reversal could not be confirmed.";
+    await db.pagaPayout.updateMany({ where: { id: input.data.payoutId, reimbursedAt: null }, data: { failureReason: message.slice(0, 500) } });
+  }
+  revalidatePath("/workspace/operations/finance");
+  revalidatePath("/workspace/earnings");
+}
+
+export async function reconcilePagaCompensation(formData: FormData) {
+  await requireFinance();
+  const id = z.string().min(1).safeParse(formData.get("obligationId"));
+  if (!id.success) return actionError("This obligation could not be found. Refresh the page and try again.");
+  const obligation = await db.compensationObligation.findUnique({ where: { id: id.data }, include: { pagaTransfer: true } });
+  if (!obligation || obligation.simulated || obligation.status !== "PENDING" || obligation.currency !== "NGN") return actionError("Only pending live NGN obligations can be reconciled with Paga.");
+  if (obligation.pagaTransfer) await reconcilePagaCompensationTransfer(obligation.pagaTransfer.id);
+  else await transferApprovedMilestoneCompensation(obligation.id);
+  revalidatePath("/workspace/operations/finance");
+  revalidatePath("/workspace/earnings");
 }

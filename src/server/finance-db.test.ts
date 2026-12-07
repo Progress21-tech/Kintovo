@@ -29,6 +29,7 @@ describe("Stage 5A financial foundation (database)", { skip: !enabled && "DATABA
 
   before(async () => {
     process.env.ESCROW_MOCK_WEBHOOK_SECRET = "stage5a-test-secret";
+    delete process.env.PAGA_ENABLE_SANDBOX;
     // Any network request during these tests is a failure: Stage 5A must never call a provider.
     globalThis.fetch = (async () => { fetchCalls += 1; throw new Error("Network access is forbidden in Stage 5A tests."); }) as typeof fetch;
     ({ db } = await import("./db"));
@@ -333,6 +334,54 @@ describe("Stage 5A financial foundation (database)", { skip: !enabled && "DATABA
     assert.equal((await db.$transaction((tx) => funding.onMilestoneDisputed(tx, disputed.milestone.id, owner))).outcome, "QUEUED");
     assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: disputed.funding.id } })).status, "ON_HOLD_DISPUTE", "no payment request while disputed");
     await setSetting("payment_model", { model: "THIRD_PARTY_ESCROW" });
+  });
+
+  test("approval never queues a Paga transfer outside the wallet payment mode", async () => {
+    const { queueCompensation, outboxKeys } = await import("./outbox-handlers");
+    const fake = `${run}-obligation`;
+    await queueCompensation(db, fake);
+    assert.equal(await db.outboxEvent.count({ where: { idempotencyKey: outboxKeys.compensation(fake) } }), 0);
+  });
+
+  test("DR-004 wallet mode: one payment mode at a time, never both; KYC before a Paga account; no network", async () => {
+    const wallet = await import("./wallet");
+    const { ensurePagaUserAccount, ensurePagaOrganisationAccount } = await import("./paga-accounts");
+    const callsBefore = fetchCalls;
+    process.env.PAGA_ENABLE_SANDBOX = "true";
+    const parties = { organisationId: ids.org, professionalUserId: professional };
+    const obligation = await db.compensationObligation.create({ data: { reference: `${run}-wallet-obl`, projectId: ids.project, recipientId: professional, createdById: owner, amount: 1000, currency: "NGN", provider: "PAGA", simulated: false } });
+    try {
+      await setSetting("payment_model", { model: "WALLET" });
+      assert.equal(await funding.paymentMode(db, parties), "WALLET");
+      assert.equal(await funding.activePaymentModel(db, parties), null, "no Paystack or escrow funding record is created in wallet mode");
+      assert.equal(await wallet.walletModeFor(db, parties), true);
+      assert.equal(await wallet.obligationPaidByWallet(obligation.id), true, "an approved milestone is paid Paga to Paga");
+
+      await setSetting("payment_model", { model: "PAY_AFTER_APPROVAL" });
+      assert.equal(await wallet.obligationPaidByWallet(obligation.id), false, "in the Paystack mode, no Paga transfer");
+      await setSetting("payment_model", { model: "WALLET" });
+      process.env.PAGA_ENABLE_SANDBOX = "false";
+      assert.equal(await wallet.obligationPaidByWallet(obligation.id), false, "Paga switched off: no transfer");
+      process.env.PAGA_ENABLE_SANDBOX = "true";
+
+      // A person and a business that haven't been verified yet.
+      const fresh = await db.user.create({ data: { name: "Unverified Person", email: `${run}-unverified@example.test`, passwordHash: "x" } });
+      const freshOrg = await db.organisation.create({ data: { name: `${run} unverified org`, memberships: { create: { userId: fresh.id, role: "OWNER" } } } });
+      try {
+        await assert.rejects(ensurePagaUserAccount(fresh.id), /before identity verification/, "no Paga account before KYC");
+        await assert.rejects(ensurePagaOrganisationAccount(freshOrg.id), /before business verification/, "no Paga account before KYB");
+        assert.equal(await db.pagaAccount.count({ where: { OR: [{ userId: fresh.id }, { organisationId: freshOrg.id }] } }), 0);
+        assert.equal(fetchCalls, callsBefore, "Paga was never called");
+      } finally {
+        await db.organisationMembership.deleteMany({ where: { organisationId: freshOrg.id } });
+        await db.organisation.delete({ where: { id: freshOrg.id } });
+        await db.user.delete({ where: { id: fresh.id } });
+      }
+    } finally {
+      delete process.env.PAGA_ENABLE_SANDBOX;
+      await db.compensationObligation.delete({ where: { id: obligation.id } });
+      await setSetting("payment_model", { model: "THIRD_PARTY_ESCROW" });
+    }
   });
 
   test("5B pre-check: a repeated instruction key is a no-op, and PROCESSING is never taken as done", async () => {
