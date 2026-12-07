@@ -1,10 +1,10 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { db } from "@/server/db";
 import type { FinancialVerification, Prisma } from "@/generated/prisma/client";
 import type { FinancialVerificationStatus, VerificationCheckOutcome, VerificationCheckType } from "@/generated/prisma/enums";
 import { effectiveStatus } from "@/server/finance/verification";
 import { companyNamesMatch, namesMatch, nameTokens } from "@/server/finance/names";
-import { premblySandbox, type IdentityCheckResult } from "@/server/finance/prembly";
+import { isSelfieImage, premblySandbox, type IdentityCheckResult } from "@/server/finance/prembly";
 import { isRetryable, ProviderConfigError } from "@/server/finance/provider-http";
 
 /**
@@ -14,8 +14,8 @@ import { isRetryable, ProviderConfigError } from "@/server/finance/provider-http
  *   to register or browse.
  * - Data minimisation: the identity number is sent to the provider once and never stored; a
  *   keyed HMAC of it detects repeated requests. Names and other data returned by the provider are
- *   compared in memory and discarded. Liveness runs in Prembly's hosted widget, so Kintovo never
- *   receives face images. Stored: provider reference, check type, outcome, reason code, risk
+ *   compared in memory and discarded. The selfie (submitIdentityWithSelfie) passes through
+ *   Kintovo's server to Prembly and is never stored or logged. Stored: provider reference, check type, outcome, reason code, risk
  *   level or confidence, dates, and the verification level (e.g. "ID+LIVENESS").
  * - A provider's "verified" is evidence, not a legal conclusion: the policy (which checks are
  *   needed) is configuration awaiting the approved compliance policy (docs/finance/24).
@@ -28,8 +28,9 @@ export type KycPolicy = { requireLiveness: boolean; requireFaceMatch: boolean; l
 /**
  * Defaults until a compliance policy is approved: ID + liveness + a face match against the ID
  * photo; AML off; no expiry; 3 ID attempts. Liveness alone only proves a live person, not that
- * the person is the ID's holder (audit H4). Until a provider face match is integrated, the face
- * match is done by an admin in manual review (FACE_MATCH_REQUIRED).
+ * the person is the ID's holder (audit H4). The selfie flow gets the face match from Prembly
+ * (`bvn_w_face` / `nin_w_face`); only the older two-step flow still ends in an admin face-match
+ * review (FACE_MATCH_REQUIRED).
  */
 export const DEFAULT_KYC_POLICY: KycPolicy = { requireLiveness: true, requireFaceMatch: true, livenessAccept: 90, livenessReview: 70, requireAml: false, validityDays: null, maxIdAttempts: 3 };
 
@@ -163,9 +164,15 @@ export async function submitIndividualIdentity(userId: string, input: { idType: 
     await recordCheck(tx, v.id, { type: input.idType, key, result, identityKey: idKey });
     if (verifiedNameTokens) await tx.financialVerification.update({ where: { id: v.id }, data: { verifiedNameTokens } });
     const fresh = await tx.financialVerification.findUniqueOrThrow({ where: { id: v.id } });
+    return applyIdOutcome(tx, fresh, result, policy, now);
+  });
+}
+
+/** What an ID-check result does to the verification (shared by the basic and selfie flows). */
+async function applyIdOutcome(tx: Tx, fresh: FinancialVerification, result: Pick<IdentityCheckResult, "outcome" | "reasonCode" | "waitSeconds">, policy: KycPolicy, now: Date): Promise<KycOutcome> {
     switch (result.outcome) {
       case "PASSED": {
-        const done = await finaliseIndividual(tx, v.id, policy, now);
+        const done = await finaliseIndividual(tx, fresh.id, policy, now);
         return { status: done.status, reasonCode: done.reasonCode };
       }
       case "NOT_FOUND":
@@ -190,8 +197,92 @@ export async function submitIndividualIdentity(userId: string, input: { idType: 
         return { status: s.status, reasonCode: s.reasonCode };
       }
     }
+}
+
+/**
+ * One-step identity check with a selfie (founder decision, 7 December 2026): the ID lookup, a face
+ * match of the selfie against the photo on the BVN/NIN record, and a passive liveness check on the
+ * same selfie, all through Prembly. Replaces the hosted-widget step and the admin face-match
+ * review when everything passes. The selfie is sent to Prembly only; Kintovo never stores it
+ * (only the outcomes and scores).
+ * - Face not matched, no face found, or liveness failed: the person can try again (counts toward
+ *   the attempt limit, then review).
+ * - Liveness in the review band, or a face result the provider didn't give: review.
+ * - Provider unavailable: nothing is decided; trying again is allowed (no request key is kept).
+ */
+export async function submitIdentityWithSelfie(userId: string, input: { idType: "BVN" | "NIN"; idNumber: string; image: string }, now = new Date()): Promise<KycOutcome> {
+  const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } });
+  const v = await individualVerification(userId);
+  const current = effectiveStatus(v, now);
+  if (current === "VERIFIED") return { status: "VERIFIED", reasonCode: null };
+  if (UNDER_REVIEW.includes(current)) throw new KycError("Your verification is with our review team. We'll let you know the outcome.");
+  const idNumber = input.idNumber.trim();
+  if (!isSelfieImage(input.image)) throw new KycError("Take a clear photo of your face, then try again.");
+  const imageHash = createHash("sha256").update(input.image).digest("hex");
+  const key = requestKey(v.id, input.idType, `${idNumber}:${imageHash}`);
+  const previous = await db.financialVerificationCheck.findUnique({ where: { requestKey: key } });
+  if (previous && !RETRYABLE.includes(previous.outcome)) return { status: v.status, reasonCode: v.reasonCode, duplicate: true };
+  const policy = await kycPolicy();
+  const idKey = identityKey(input.idType, idNumber);
+  const usedElsewhere = await db.financialVerificationCheck.findFirst({ where: { identityKey: idKey, outcome: { in: ["PASSED", "REVIEW"] }, verificationId: { not: v.id } }, select: { id: true } });
+
+  let id: IdentityCheckResult = { outcome: "REVIEW", reasonCode: "ID_ALREADY_USED", providerReference: null, data: {} };
+  let face: { outcome: VerificationCheckOutcome; reasonCode: string; confidence: number | null } | null = null;
+  let live: { outcome: VerificationCheckOutcome; reasonCode: string | null; confidence: number | null; providerReference: string | null } | null = null;
+  let verifiedNameTokens: string[] | null = null;
+  if (!usedElsewhere) {
+    await db.financialVerification.update({ where: { id: v.id }, data: { status: "PENDING", provider: "PREMBLY", environment: "SANDBOX", reasonCode: "CHECK_IN_PROGRESS" } });
+    const client = premblySandbox();
+    const withFace = await client.verifyIdWithFace(input.idType, idNumber, input.image, v.id);
+    id = withFace;
+    if (withFace.outcome === "PASSED") {
+      const name = returnedName(withFace.data) || returnedName(asObject(withFace.data.nin_data)) || returnedName(asObject(withFace.data.bvn_data));
+      if (name) verifiedNameTokens = nameTokenHashes(name);
+      if (!name) id = { ...id, outcome: "REVIEW", reasonCode: "NO_NAME_RETURNED" };
+      else if (!namesMatch(user.name, name)) id = { ...id, outcome: "REVIEW", reasonCode: "NAME_MISMATCH" };
+      face = withFace.face.matched === true ? { outcome: "PASSED", reasonCode: "OK", confidence: withFace.face.confidence }
+        : withFace.face.matched === false ? { outcome: "FAILED", reasonCode: "FACE_NOT_MATCHED", confidence: withFace.face.confidence }
+        : { outcome: "REVIEW", reasonCode: "FACE_RESULT_UNCLEAR", confidence: withFace.face.confidence };
+      if (policy.requireLiveness && face.outcome !== "FAILED") {
+        const l = await client.checkLiveness(input.image, v.id);
+        live = l.outcome !== "PASSED" ? l
+          : { ...l, outcome: l.confidence === null ? "REVIEW" : l.confidence >= policy.livenessAccept ? "PASSED" : l.confidence >= policy.livenessReview ? "REVIEW" : "FAILED", reasonCode: l.confidence === null ? "LIVENESS_BORDERLINE" : l.confidence >= policy.livenessAccept ? "OK" : l.confidence >= policy.livenessReview ? "LIVENESS_BORDERLINE" : "LIVENESS_FAILED" };
+      }
+    } else if (withFace.outcome === "FAILED") {
+      // The provider refused the image itself (no face found, unreadable): the ID number was not
+      // checked, so this is recorded as an unusable attempt and the person retakes the photo.
+      id = { ...id, outcome: "INVALID_INPUT", reasonCode: "FACE_NOT_DETECTED" };
+    }
+  }
+  const unavailable = [id.outcome, live?.outcome].some((o) => o && RETRYABLE.includes(o));
+  const checkKey = (type: VerificationCheckType) => unavailable ? null : requestKey(v.id, type, `${idNumber}:${imageHash}`);
+  return db.$transaction(async (tx) => {
+    await recordCheck(tx, v.id, { type: input.idType, key: checkKey(input.idType), result: { outcome: id.outcome, providerReference: id.providerReference, reasonCode: id.reasonCode }, identityKey: idKey });
+    if (face) await recordCheck(tx, v.id, { type: "FACE_MATCH", key: checkKey("FACE_MATCH"), result: { outcome: face.outcome, providerReference: id.providerReference, reasonCode: face.reasonCode }, confidence: face.confidence === null ? null : Math.round(face.confidence <= 1 ? face.confidence * 100 : face.confidence) });
+    if (live) await recordCheck(tx, v.id, { type: "FACE_LIVENESS", key: checkKey("FACE_LIVENESS"), result: { outcome: live.outcome, providerReference: live.providerReference, reasonCode: live.reasonCode }, confidence: live.confidence });
+    if (verifiedNameTokens) await tx.financialVerification.update({ where: { id: v.id }, data: { verifiedNameTokens } });
+    const fresh = await tx.financialVerification.findUniqueOrThrow({ where: { id: v.id } });
+    if (id.outcome !== "PASSED") return applyIdOutcome(tx, fresh, id, policy, now);
+    // ID confirmed: the selfie decides between verified, try again and review.
+    const retry = [face, live].find((c) => c?.outcome === "FAILED");
+    if (retry) {
+      const attempts = fresh.attempts + 1;
+      const tooMany = attempts >= policy.maxIdAttempts;
+      const s = await setStatus(tx, fresh, { attempts, status: tooMany ? "REQUIRES_REVIEW" : "NOT_STARTED", reasonCode: tooMany ? "TOO_MANY_ATTEMPTS" : retry.reasonCode }, { action: tooMany ? "KYC_SENT_TO_REVIEW" : "KYC_FACE_CHECK_FAILED" });
+      return { status: s.status, reasonCode: s.reasonCode };
+    }
+    const unsure = [face, live].find((c) => c?.outcome === "REVIEW");
+    if (unsure) {
+      const s = await setStatus(tx, fresh, { status: "REQUIRES_REVIEW", reasonCode: unsure.reasonCode }, { action: "KYC_SENT_TO_REVIEW" });
+      return { status: s.status, reasonCode: s.reasonCode };
+    }
+    if (live && live.outcome !== "PASSED") return applyIdOutcome(tx, fresh, { outcome: live.outcome, reasonCode: live.reasonCode }, policy, now);
+    const done = await finaliseIndividual(tx, v.id, policy, now);
+    return { status: done.status, reasonCode: done.reasonCode };
   });
 }
+
+const asObject = (value: unknown) => (value && typeof value === "object" ? value as Record<string, unknown> : {});
 
 /**
  * Step 2: the hosted liveness check. The browser launches Prembly's widget with

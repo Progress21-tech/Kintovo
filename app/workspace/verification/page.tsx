@@ -4,7 +4,8 @@ import { db } from "@/server/db";
 import { effectiveStatus, financialPermission } from "@/server/finance/verification";
 import { sandboxFeatures } from "@/server/finance/sandbox";
 import { paystackSandbox } from "@/server/finance/paystack";
-import { confirmLivenessAction, registerPayoutAction, submitIdentityAction, verifyBusinessAction } from "./actions";
+import { registerPayoutAction, submitIdentityAction, verifyBusinessAction } from "./actions";
+import { SelfieCapture } from "./SelfieCapture";
 
 /** Plain-language explanations for the reason codes in src/server/finance/kyc.ts. */
 const REASONS: Record<string, string> = {
@@ -36,6 +37,10 @@ const REASONS: Record<string, string> = {
   CAC_FORMAT: "Check the registration number and type.",
   MANUAL_REVIEW: "Confirmed by our review team.",
   FACE_MATCH_REQUIRED: "Your ID and face check passed. Our team will confirm the photo on your ID matches you, then you're verified.",
+  FACE_NOT_MATCHED: "Your selfie didn't match the photo on your ID. Try again facing the camera in good light.",
+  FACE_NOT_DETECTED: "We couldn't see your face clearly. Take another selfie in good light, with nothing covering your face.",
+  FACE_IMAGE_INVALID: "That photo couldn't be used. Take another selfie.",
+  FACE_RESULT_UNCLEAR: "Your face check needs a quick look from our team.",
   ID_ALREADY_USED: "This ID is already linked to another Kintovo account. Our team will review it.",
   SUBMITTER_NOT_LISTED_DIRECTOR: "We couldn't match you to the company's registered directors. Our team will review it.",
   NO_DIRECTORS_RETURNED: "The registry didn't list the company's directors. Our team will review it.",
@@ -61,8 +66,9 @@ export default async function VerificationPage() {
     db.payoutAccount.findMany({ where: { userId: user.id, status: { not: "DISABLED" } }, orderBy: { createdAt: "desc" }, take: 5 }),
   ]);
   const status = effectiveStatus(kyc);
-  const canSubmitId = features.prembly && ["NOT_STARTED", "PENDING", "EXPIRED"].includes(status) && kyc?.reasonCode !== "LIVENESS_REQUIRED" && kyc?.reasonCode !== "LIVENESS_FAILED" && kyc?.reasonCode !== "AML_REQUIRED";
-  const needsLiveness = features.prembly && status === "PENDING" && (kyc?.reasonCode === "LIVENESS_REQUIRED" || kyc?.reasonCode === "LIVENESS_FAILED");
+  // One step: ID number plus a selfie (face match and liveness through Prembly). People left mid-way
+  // by the older two-step flow (LIVENESS_REQUIRED / LIVENESS_FAILED) simply do it again.
+  const canSubmitId = features.prembly && ["NOT_STARTED", "PENDING", "EXPIRED"].includes(status) && kyc?.reasonCode !== "AML_REQUIRED" && kyc?.reasonCode !== "CHECK_IN_PROGRESS";
   const receivesPayments = Boolean(profile || creator);
   const canAddBank = financialPermission("CHANGE_BANK_DETAILS", kyc) === "ALLOWED";
   let banks: { name: string; code: string }[] = [];
@@ -74,21 +80,17 @@ export default async function VerificationPage() {
 
   return <main className="app-main">{header}
     <section className="panel">
-      <div className="panel-header"><div><h2>Your identity</h2><span className="field-note">{kyc?.level ? `Verified so far: ${kyc.level.replaceAll("+", ", ").toLowerCase()}` : "BVN or NIN, then a short face check"}</span></div><span className={`status-pill ${PILL[status] ?? ""}`}>{label(status)}</span></div>
+      <div className="panel-header"><div><h2>Your identity</h2><span className="field-note">{kyc?.level ? `Verified so far: ${kyc.level.replaceAll("+", ", ").toLowerCase()}` : "BVN or NIN, and a selfie"}</span></div><span className={`status-pill ${PILL[status] ?? ""}`}>{label(status)}</span></div>
       <div className="panel-content">
         {kyc?.reasonCode && REASONS[kyc.reasonCode] && <p className={status === "VERIFIED" ? "form-success" : "notice"}>{REASONS[kyc.reasonCode]}</p>}
         {status === "VERIFIED" && <p>You&apos;re verified{kyc?.verifiedAt ? ` since ${kyc.verifiedAt.toLocaleDateString("en-NG")}` : ""}{kyc?.expiresAt ? `, until ${kyc.expiresAt.toLocaleDateString("en-NG")}` : ""}.</p>}
         {canSubmitId && <form action={submitIdentityAction} className="review-decision-form">
           <label>ID type<select name="idType" defaultValue="BVN"><option value="BVN">BVN (Bank Verification Number)</option><option value="NIN">NIN (National Identification Number)</option></select></label>
           <label>Number<input name="idNumber" inputMode="numeric" pattern="\d{11}" maxLength={11} autoComplete="off" required placeholder="11 digits" /></label>
-          <label className="legal-consent"><input type="checkbox" name="consent" required /><span>I agree that Kintovo sends this number to its verification provider, Prembly, to confirm my identity. Kintovo doesn&apos;t store the number.</span></label>
-          <button className="button button-primary">Check my ID</button>
+          <SelfieCapture />
+          <label className="legal-consent"><input type="checkbox" name="consent" required /><span>I agree that Kintovo sends this number and my selfie to its verification provider, Prembly, to confirm my identity and that the photo is of me. Kintovo doesn&apos;t store the number or the photo.</span></label>
+          <button className="button button-primary">Verify me</button>
         </form>}
-        {needsLiveness && <div className="notice">
-          <p><strong>Face check.</strong> It runs in Prembly&apos;s secure window, so Kintovo never receives your photo. When it finishes, it shows a session ID.</p>
-          <p className="field-note">Sandbox testing: launching the window from this page is waiting on Prembly&apos;s widget set-up (docs/finance/24 §6). Testers can enter the session ID from a sandbox session started with reference <code>{kyc!.id}</code>.</p>
-          <form action={confirmLivenessAction} className="inline-form"><label>Session ID<input name="sessionId" required minLength={6} maxLength={100} autoComplete="off" /></label><button className="button button-secondary">Confirm face check</button></form>
-        </div>}
         {(status === "REQUIRES_REVIEW" || status === "RESTRICTED") && <p className="field-note">Our team will review it. Check back here for the outcome.</p>}
         {status === "REJECTED" && <p className="field-note">Contact support from Settings if you think this is a mistake.</p>}
         {kyc && kyc.checks.length > 0 && <ul className="review-history">{kyc.checks.map((check) => <li key={check.id}><div><strong>{check.checkType.replaceAll("_", " ")}</strong><small>{check.createdAt.toLocaleString("en-NG")}</small></div><span>{label(check.outcome)}</span></li>)}</ul>}
