@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Bank, Bell, Briefcase, Buildings, ChartLineUp, ClipboardText, FileText, GearSix, Heartbeat, Kanban, List, ListMagnifyingGlass,
   MagnifyingGlass, Megaphone, Pulse, Scales, SealCheck, ShieldCheck, SidebarSimple, SquaresFour, User, UsersThree, Wallet, X,
@@ -87,26 +87,43 @@ export function WorkspaceNav({ business, businessFunding, specialist, creator, o
   const allHrefs = groups.flatMap((group) => group.items.map((item) => item.href));
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const drawer = useRef<HTMLDialogElement>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   // The most specific matching link is active, so /workspace/profile/trust does not also light up Profile.
   const activeHref = allHrefs.filter((href) => href === "/workspace" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)).sort((a, b) => b.length - a.length)[0];
 
-  return <>
-    <button className="mobile-nav-toggle" type="button" aria-label="Open workspace navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><List size={18} aria-hidden="true" /><span>Menu</span></button>
-    <aside className={`app-sidebar-shell${collapsed ? " collapsed" : ""}${mobileOpen ? " mobile-open" : ""}`}>
-    <nav className="app-sidebar" aria-label="Workspace navigation">
-      <div className="sidebar-heading"><span className="nav-caption" aria-hidden="true" /><div className="sidebar-heading-actions"><button className="sidebar-toggle" type="button" aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} aria-expanded={!collapsed} onClick={() => setCollapsed((value) => !value)}><SidebarSimple size={16} aria-hidden="true" /></button><button className="sidebar-close-mobile" type="button" aria-label="Close workspace navigation" onClick={() => setMobileOpen(false)}><X size={16} aria-hidden="true" /></button></div></div>
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 680px)");
+    const closeOnDesktop = () => { if (!mobile.matches) drawer.current?.close(); };
+    mobile.addEventListener("change", closeOnDesktop);
+    return () => mobile.removeEventListener("change", closeOnDesktop);
+  }, []);
+
+  function navigation(mobile: boolean) {
+    return <nav className="app-sidebar" aria-label="Workspace navigation">
+      <div className="sidebar-heading"><span className="nav-caption">Navigation</span>
+        {mobile ? <button className="sidebar-close-mobile" type="button" aria-label="Close workspace navigation" onClick={() => drawer.current?.close()}><X size={18} aria-hidden="true" /></button>
+          : <button className="sidebar-toggle" type="button" aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><SidebarSimple size={16} aria-hidden="true" /></button>}
+      </div>
       {groups.map((group) => <div className="side-group" key={group.caption} role="group" aria-label={group.caption}>
         <span className="nav-caption side-group-caption">{group.caption}</span>
         {group.items.map(({ icon: ItemIcon, label, href }) => {
           const active = href === activeHref;
-          return <Link aria-current={active ? "page" : undefined} className={`side-link${active ? " active" : ""}`} key={`${group.caption}-${href}`} href={href} title={collapsed ? label : undefined} onClick={() => setMobileOpen(false)}>
+          return <Link aria-current={active ? "page" : undefined} className={`side-link${active ? " active" : ""}`} key={`${group.caption}-${href}`} href={href} title={!mobile && collapsed ? label : undefined} aria-label={label} onClick={() => { if (mobile) drawer.current?.close(); }}>
             <ItemIcon className="side-link-icon" aria-hidden="true" size={17} weight={active ? "fill" : "regular"} /><span>{label}</span>
           </Link>;
         })}
       </div>)}
       <div className="sidebar-bottom">Kintovo <span aria-hidden="true">·</span> Nigeria first</div>
-    </nav>
-    </aside>
+    </nav>;
+  }
+  return <>
+    <button className="mobile-nav-toggle" type="button" aria-label="Open workspace navigation" aria-controls="workspace-menu" aria-expanded={mobileOpen}
+      onClick={() => { drawer.current?.showModal(); setMobileOpen(true); }}><List size={18} aria-hidden="true" /><span>Menu</span></button>
+    <aside className={`app-sidebar-shell${collapsed ? " collapsed" : ""}`}>{navigation(false)}</aside>
+    <dialog className="workspace-drawer" ref={drawer} id="workspace-menu" aria-label="Workspace menu"
+      onClose={() => setMobileOpen(false)} onClick={(event) => { if (event.target === drawer.current) drawer.current?.close(); }}>
+      {navigation(true)}
+    </dialog>
   </>;
 }

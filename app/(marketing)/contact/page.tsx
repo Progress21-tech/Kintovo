@@ -1,1 +1,16 @@
-export default function ContactPage() { return <main className="wrap prose-page"><span className="eyebrow">Contact</span><h1>Start a conversation.</h1><p className="lead">Kintovo is looking for businesses with real Nigeria-market execution needs, and specialists and creators ready for scoped paid work.</p><h2>Business and pilot enquiries</h2><p>Use the project discovery route to describe what you want to accomplish. This workspace will save your brief for follow-up.</p><h2>Support</h2><p>Email support is not configured in this local starter. Add an approved support address and email provider before launch.</p></main>; }
+import Link from "next/link";
+
+export default function ContactPage() {
+  return <main className="wrap prose-page">
+    <span className="eyebrow">Contact</span>
+    <h1>How can we help?</h1>
+    <h2>Plan a business project</h2>
+    <p>Describe your goal, timing and budget in a project brief. Sign in to your business workspace to save it.</p>
+    <Link className="text-link" href="/workspace/projects/new">Open the brief form</Link>
+    <h2>Get help with your account</h2>
+    <p>Send a request to Operations from your workspace. You can follow their response in Settings and support.</p>
+    <Link className="text-link" href="/workspace/settings#support">Contact Operations</Link>
+    <h2>Trouble signing in?</h2>
+    <Link className="text-link" href="/forgot-password">Request a password reset</Link>
+  </main>;
+}

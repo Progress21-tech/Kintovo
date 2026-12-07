@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/SubmitButton";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
 import { requireUser } from "@/server/access";
@@ -30,12 +31,13 @@ export default async function PayoutAccountReviewPage() {
         {!a.subaccountCode && <p className="field-note">No payment subaccount was created. If approved, the account stays &quot;waiting for payment set-up&quot; and the person needs to add it again.</p>}
         {a.userId === user.id ? <p className="field-note">This is your own account. Another reviewer must decide it.</p> : <form action={decidePayoutAccountAction} className="review-decision-form">
           <input type="hidden" name="accountId" value={a.id} />
-          <label>Decision<select name="decision" defaultValue="REJECT">
+          <label>Decision<select name="decision" required defaultValue="">
+            <option disabled value="">Choose a decision</option>
             <option value="APPROVE">Approve: the account belongs to this person</option>
             <option value="REJECT">Reject: don&apos;t use this account</option>
           </select></label>
           <label>Reason<textarea name="note" required minLength={5} maxLength={500} placeholder="What evidence you checked and why you decided this" /></label>
-          <button className="button button-primary">Record decision</button>
+          <SubmitButton className="button button-primary" pendingLabel="Recording decision…">Record decision</SubmitButton>
         </form>}
       </div>
     </article>) : <p className="field-note">Nothing is waiting for review.</p>}</section>

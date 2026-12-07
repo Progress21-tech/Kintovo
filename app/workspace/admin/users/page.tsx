@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/SubmitButton";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
 import { requireUser } from "@/server/access";
@@ -94,12 +95,12 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
                   <option value="ADMIN">Admin</option>
                 </select>
               </label>
-              <button className="button button-secondary button-small">Change role</button>
+              <SubmitButton pendingLabel="Updating role…" className="button button-secondary button-small">Change role</SubmitButton>
             </form>}
             {person.id === actor.id && <p className="field-note">Your platform role cannot be changed from this screen to prevent losing administrator access.</p>}
             {person.id !== actor.id && !person.bannedAt && <div className="admin-account-actions">
-              {person.disabledAt ? <form action={updateAccountAccess} className="inline-form"><input type="hidden" name="userId" value={person.id} /><input type="hidden" name="action" value="RESTORE" /><label>Reason for restoring access<input name="reason" minLength={8} maxLength={1000} required /></label><button className="button button-secondary button-small">Restore access</button></form> : <form action={updateAccountAccess} className="inline-form"><input type="hidden" name="userId" value={person.id} /><input type="hidden" name="action" value="SUSPEND" /><label>Reason for temporary suspension<input name="reason" minLength={8} maxLength={1000} required /></label><button className="button button-secondary button-small">Suspend temporarily</button></form>}
-              <details className="workflow-details"><summary>Ban this account permanently</summary><form action={updateAccountAccess} className="form-stack"><input type="hidden" name="userId" value={person.id} /><input type="hidden" name="action" value="BAN" /><label>Reason<textarea name="reason" minLength={8} maxLength={1000} required /></label><p className="field-note">This permanently blocks this account from signing in. The account and audit records are retained; this action does not delete personal data or block access from other IP addresses.</p><button className="button button-secondary button-small">Permanently ban account</button></form></details>
+              {person.disabledAt ? <form action={updateAccountAccess} className="inline-form"><input type="hidden" name="userId" value={person.id} /><input type="hidden" name="action" value="RESTORE" /><label>Reason for restoring access<input name="reason" minLength={8} maxLength={1000} required /></label><SubmitButton pendingLabel="Restoring…" className="button button-secondary button-small">Restore access</SubmitButton></form> : <form action={updateAccountAccess} className="inline-form"><input type="hidden" name="userId" value={person.id} /><input type="hidden" name="action" value="SUSPEND" /><label>Reason for temporary suspension<input name="reason" minLength={8} maxLength={1000} required /></label><SubmitButton pendingLabel="Suspending…" className="button button-secondary button-small">Suspend temporarily</SubmitButton></form>}
+              <details className="workflow-details"><summary>Ban this account permanently</summary><form action={updateAccountAccess} className="form-stack"><input type="hidden" name="userId" value={person.id} /><input type="hidden" name="action" value="BAN" /><label>Reason<textarea name="reason" minLength={8} maxLength={1000} required /></label><p className="field-note">This permanently blocks this account from signing in. The account and audit records are retained; this action does not delete personal data or block access from other IP addresses.</p><SubmitButton pendingLabel="Banning…" confirmMessage="Permanently block this account from signing in?" className="button button-secondary button-small">Permanently ban account</SubmitButton></form></details>
             </div>}
           </div>
         </article>;

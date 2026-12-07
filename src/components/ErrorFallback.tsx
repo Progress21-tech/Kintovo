@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useTransition } from "react";
 
 export type ErrorBoundaryProps = {
   error: Error & { digest?: string };
@@ -34,13 +34,13 @@ export function useReportError(error: ErrorBoundaryProps["error"], scope: string
 /** Shared fallback body for route error boundaries. */
 export function ErrorFallback(props: ErrorBoundaryProps & { scope: string; homeHref: string; homeLabel: string; className?: string }) {
   useReportError(props.error, props.scope);
+  const [retrying, startRetry] = useTransition();
   return <div className={props.className ?? "auth-card"} role="alert">
-    <span className="auth-kicker">Something went wrong</span>
-    <h1>We couldn’t complete that request.</h1>
+    <h1>We couldn’t load this page.</h1>
     <p>Please try again. If the problem continues, share the reference below with Kintovo support so the failure can be traced.</p>
     {props.error.digest && <p className="field-note">Reference: {props.error.digest}</p>}
     <div className="inline-form">
-      <button className="button button-primary" onClick={retryHandler(props)}>Try again</button>
+      <button className="button button-primary" disabled={retrying} aria-busy={retrying} onClick={() => startRetry(retryHandler(props))}>{retrying ? "Retrying…" : "Try again"}</button>
       <Link className="button button-secondary" href={props.homeHref}>{props.homeLabel}</Link>
     </div>
   </div>;

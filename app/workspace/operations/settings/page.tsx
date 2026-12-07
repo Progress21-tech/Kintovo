@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
-import { saveRateCeiling, updatePlatformSetting } from "../actions";
+import { CeilingForm, FeatureForm } from "./SettingForms";
 
 const flags = [
   { key: "NEW_PROJECTS_ENABLED", label: "New project briefs", description: "Allow authorised business users to create project briefs." },
@@ -19,12 +19,33 @@ export default async function PlatformSettingsPage() {
   ]);
   const levels = ["LEVEL_1", "LEVEL_2", "LEVEL_3", "LEVEL_4"] as const;
   const currencies = ["NGN", "USD", "GBP", "EUR"] as const;
-  return <main className="app-main"><PageHeader eyebrow="Operations · Administration" title="Platform settings" description="Operational feature switches. Secrets, payment credentials, and private storage configuration remain environment-managed." />
-    <div className="review-list">{flags.map((flag) => { const setting = settings.find((item) => item.key === flag.key); const enabled = typeof setting?.value === "boolean" ? setting.value : true; return <article className="panel" key={flag.key}><div className="panel-content"><div className="offer-heading"><div><h2>{flag.label}</h2><p className="field-note">{flag.description}</p></div><span className={`status-pill ${enabled ? "green" : "amber"}`}>{enabled ? "Enabled" : "Paused"}</span></div><form action={updatePlatformSetting} className="inline-form"><input type="hidden" name="key" value={flag.key} /><button className="button button-secondary button-small" name="enabled" value={String(!enabled)}>{enabled ? "Pause feature" : "Enable feature"}</button></form></div></article>; })}</div>
-    <section className="panel rate-ceiling-panel"><div className="panel-header"><div><h2>Specialist rate ceilings</h2><span className="field-note">Set the maximum fee a Specialist may propose at each level and currency. A missing ceiling blocks new and counter proposals in that combination.</span></div></div><div className="panel-content"><div className="rate-ceiling-list">{currencies.flatMap((currency) => levels.map((level) => {
-      const ceiling = ceilings.find((item) => item.currency === currency && item.level === level);
-      return <form action={saveRateCeiling} className="rate-ceiling-row" key={`${currency}-${level}`}><input type="hidden" name="currency" value={currency} /><input type="hidden" name="level" value={level} /><strong>{currency} · {level.replaceAll("_", " ")}</strong><label>Maximum fee<input name="amount" type="number" min="1" max="2147483647" step="1" required defaultValue={ceiling?.amount ?? ""} placeholder="Configure ceiling" /></label><button className="button button-secondary button-small">Save ceiling</button></form>;
-    }))}</div></div></section>
+  return <main className="app-main">
+    <PageHeader eyebrow="Operations · Administration" title="Platform settings" description="Manage proposal limits and the features available across Kintovo." />
+    <section className="panel rate-ceiling-panel" aria-labelledby="ceiling-title">
+      <div className="panel-header"><div><h2 id="ceiling-title">Specialist Rate Ceilings</h2>
+        <p className="field-note">Each ceiling is the maximum fee a Specialist can propose at that level in that currency. An unconfigured level blocks new proposals and counteroffers.</p>
+        <nav className="currency-links" aria-label="Jump to currency">{currencies.map((currency) =>
+          <a key={currency} href={`#ceilings-${currency}`}>{currency}</a>)}</nav>
+      </div></div>
+      <div className="panel-content">{currencies.map((currency) => <section key={currency} id={`ceilings-${currency}`} className="ceiling-group" aria-label={currency}>
+        <h3>{currency} <span>{{ NGN: "Nigerian naira", USD: "US dollar", GBP: "British pound", EUR: "Euro" }[currency]}</span></h3>
+        <div className="ceiling-grid">{levels.map((level) => {
+          const ceiling = ceilings.find((item) => item.currency === currency && item.level === level);
+          return <CeilingForm key={level} currency={currency} level={level} amount={ceiling?.amount ?? null} />;
+        })}</div>
+      </section>)}</div>
+    </section>
+    <section className="panel"><div className="panel-header"><h2>Feature controls</h2></div>
+      <div className="panel-content">{flags.map((flag) => {
+        const value = settings.find((item) => item.key === flag.key)?.value;
+        const enabled = typeof value === "boolean" ? value : true;
+        return <article className="feature-row" key={flag.key}>
+          <div><h3>{flag.label}</h3><p className="field-note">{flag.description}</p></div>
+          <span className={`status-pill ${enabled ? "green" : "amber"}`}>{enabled ? "Enabled" : "Paused"}</span>
+          <FeatureForm settingKey={flag.key} enabled={enabled} />
+        </article>;
+      })}</div>
+    </section>
     <p className="legal-note">Changes are audit-logged. Turning off a feature does not delete existing records. Campaign and payment settings do not enable live provider integrations.</p>
   </main>;
 }

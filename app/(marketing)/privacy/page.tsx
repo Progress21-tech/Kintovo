@@ -6,7 +6,17 @@ export default function PrivacyPage() {
     <h1>Privacy Notice</h1>
     <p className="lead">This notice explains what personal information Kintovo uses, why, who it is shared with, how long it is kept and the rights you have. It is written to meet the Nigeria Data Protection Act 2023. Kintovo is the data controller for the information described here.</p>
 
-    <h2>1. Information we use</h2>
+    <nav className="policy-nav" aria-label="Common topics">
+      <strong>Jump to a topic</strong>
+      <ul>
+        <li><a href="#information">Information we use</a></li>
+        <li><a href="#providers">Service providers</a></li>
+        <li><a href="#retention">Data retention</a></li>
+        <li><a href="#rights">Your rights</a></li>
+      </ul>
+    </nav>
+
+    <h2 id="information" tabIndex={-1}>1. Information we use</h2>
     <ul>
       <li><strong>Account and contact information:</strong> name, email, optional phone number, email-verification state, the way you sign in (password or Google), and records of the policy versions you accepted.</li>
       <li><strong>Workspace information:</strong> organisation name and business details, membership roles, project goals, briefs, proposals, counter-offers, agreements, messages, tasks, submissions, disputes and completion records.</li>
@@ -31,7 +41,7 @@ export default function PrivacyPage() {
     <h2>4. Sharing and visibility</h2>
     <p>Business details and project information are visible to authorised members of the organisation and, after review, to the relevant Specialists. Published Specialist profiles may appear in business talent discovery, and published Creator profiles may be shown to campaign managers. Project counterparties see what they need to negotiate and perform the work. Ratings may be shown as reputation summaries. Kintovo staff can access records needed for their duties, and every access to identity evidence is logged. Verification results are visible to you and to authorised Kintovo staff; your ID number is never shown to anyone. We may share information where the law requires it, or to protect people from fraud or harm. We do not sell personal information.</p>
 
-    <h2>5. Service providers</h2>
+    <h2 id="providers" tabIndex={-1}>5. Service providers</h2>
     <p>We share information with providers only as needed to run the service, under contracts that require them to protect it:</p>
     <ul>
       <li><strong>Paga</strong>: Kintovo wallets (NGN accounts in your name), transfers between wallets, bank account checks and withdrawals.</li>
@@ -45,13 +55,13 @@ export default function PrivacyPage() {
     <h2>6. Cookies</h2>
     <p>Kintovo uses only the cookies needed to keep you signed in and to protect sign-in. It does not use advertising or analytics cookies, and it does not track you across other websites.</p>
 
-    <h2>7. How long we keep it</h2>
+    <h2 id="retention" tabIndex={-1}>7. How long we keep it</h2>
     <p>We keep account, project, review, complaint, rating and audit records while your account is open and for as long as needed afterwards to resolve disputes, prevent abuse and meet legal obligations. Payment and verification records are kept for the period financial and anti-money-laundering laws require, even after an account is closed. Short-lived security records, such as rate-limit keys and expired sign-in tokens, are deleted automatically. Records of permanently closed accounts are kept with their audit history for the same periods.</p>
 
     <h2>8. Security</h2>
     <p>We use encrypted connections, hashed passwords, role-based access, audit logging, rate limiting and regular backups with tested restores. We keep the minimum identity information needed: ID numbers, photos and full bank account numbers are not stored. If a personal data breach is likely to put you at risk, we will notify the Nigeria Data Protection Commission and you as the law requires.</p>
 
-    <h2>9. Your rights</h2>
+    <h2 id="rights" tabIndex={-1}>9. Your rights</h2>
     <p>You can ask to access, correct or delete your information; to object to or restrict its use; to receive a copy in a portable form; to not be subject to a decision based only on automated processing; and to withdraw consent at any time. You can edit your name and phone number in Settings, and make any other request through Settings and Support; we will reply within the time the law allows. Some records must be kept even after a deletion request, for example payment and verification records we are required to keep. You can also complain to the Nigeria Data Protection Commission.</p>
 
     <h2>10. Children</h2>

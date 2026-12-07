@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, List } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
+import { MobileMarketingMenu } from "./MobileMarketingMenu";
 import { Brand } from "@/components/Brand";
 
 const links = [
@@ -17,10 +18,7 @@ export function MarketingHeader() {
       <div className="header-actions">
         <Link className="text-link" href="/sign-in">Sign in</Link>
         <Link className="button button-primary button-small button-icon header-cta" href="/register">Start with a goal <ArrowRight className="icon-slide" size={14} aria-hidden="true" /></Link>
-        <details className="mobile-menu">
-          <summary aria-label="Open menu"><List size={20} aria-hidden="true" /></summary>
-          <nav aria-label="Mobile navigation">{links.map((link) => <Link key={link.href} href={link.href}>{link.label}</Link>)}<Link href="/about">About</Link><Link href="/register">Start with a goal</Link></nav>
-        </details>
+        <MobileMarketingMenu links={links} />
       </div>
     </header>
   </div>;

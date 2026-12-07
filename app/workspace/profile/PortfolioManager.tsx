@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { SubmitButton } from "@/components/SubmitButton";
+import { useDraftAction } from "@/components/useDraftAction";
+
 import { FileInput, FileList, type FileChip } from "@/components/FileList";
 import { FormStatus } from "@/components/FormStatus";
 import { addPortfolioItem, deletePortfolioItem, setPortfolioVisibility } from "./portfolio-actions";
@@ -12,7 +14,7 @@ export type PortfolioEntry = {
 };
 
 export function PortfolioManager({ items }: { items: PortfolioEntry[] }) {
-  const [state, action, pending] = useActionState(addPortfolioItem, {});
+  const { state, action, pending, onReset } = useDraftAction(addPortfolioItem);
   return <section className="panel" id="portfolio" style={{ marginTop: 16 }}>
     <div className="panel-header"><div><h2>Portfolio</h2><span className="field-note">Items are your own claims until a reviewer assesses them. Private items are visible only to you and Kintovo reviewers.</span></div></div>
     <div className="panel-content">
@@ -24,12 +26,12 @@ export function PortfolioManager({ items }: { items: PortfolioEntry[] }) {
         {item.url && <small><a className="text-link" href={safeExternalHref(item.url) ?? undefined} target="_blank" rel="noreferrer">External link</a></small>}
         <FileList files={item.files} label="Work sample files" />
         <div className="inline-form" style={{ marginTop: 8 }}>
-          <form action={setPortfolioVisibility}><input type="hidden" name="itemId" value={item.id} /><button className="button button-secondary button-small" name="visibility" value={item.isPublic ? "PRIVATE" : "PUBLIC"}>{item.isPublic ? "Make private" : "Make public"}</button></form>
-          <details><summary className="text-link">Delete</summary><form action={deletePortfolioItem} className="inline-form"><input type="hidden" name="itemId" value={item.id} /><label className="checkbox-row"><input type="checkbox" name="confirm" value="yes" required /> Permanently delete this item and its files</label><button className="button button-secondary button-small">Delete item</button></form></details>
+          <form action={setPortfolioVisibility}><input type="hidden" name="itemId" value={item.id} /><SubmitButton pendingLabel="Updating visibility…" className="button button-secondary button-small" name="visibility" value={item.isPublic ? "PRIVATE" : "PUBLIC"}>{item.isPublic ? "Make private" : "Make public"}</SubmitButton></form>
+          <details><summary className="text-link">Delete</summary><form action={deletePortfolioItem} className="inline-form"><input type="hidden" name="itemId" value={item.id} /><label className="checkbox-row"><input type="checkbox" name="confirm" value="yes" required /> Permanently delete this item and its files</label><SubmitButton pendingLabel="Deleting…" className="button button-secondary button-small">Delete item</SubmitButton></form></details>
         </div>
       </div><span className={`status-pill ${item.isPublic ? "green" : ""}`}>{item.isPublic ? "Public" : "Private"}</span></li>)}</ul> : <p className="field-note">No portfolio items yet. Add work samples that show your own contribution.</p>}
       <details className="workflow-details" open={!items.length}><summary>Add a portfolio item</summary>
-        <form action={action} className="form-stack">
+        <form action={action} onReset={onReset} className="form-stack">
           <label>Title<input name="title" required minLength={3} maxLength={140} /></label>
           <label>Description<textarea name="description" maxLength={2000} /></label>
           <div className="field-grid"><label>Category<input name="category" maxLength={100} placeholder="Video editing" /></label><label>Completed (month)<input type="month" name="occurredAt" /></label><label>Visibility<select name="visibility" defaultValue="PRIVATE"><option value="PRIVATE">Private</option><option value="PUBLIC">Public to businesses</option></select></label></div>
