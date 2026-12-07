@@ -753,6 +753,7 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 
 .home-section { padding-block: 96px; }
 .home-heading { display: grid; justify-items: start; gap: 12px; margin-bottom: 36px; }
+.home-heading .eyebrow::before { content: none; }
 .home-heading h2 { max-width: 640px; margin: 0; font-size: clamp(30px, 3.6vw, 42px); font-weight: 400; letter-spacing: -.03em; line-height: 1.12; }
 .home-heading-inverse h2 { color: #fff; }
 .home-heading-inverse h2 span { color: #b9c1bc; }
