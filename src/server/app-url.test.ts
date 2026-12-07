@@ -60,7 +60,7 @@ describe("canonical host redirect (opt-in)", () => {
     assert.equal(redirect("kintovo.vercel.app", "/"), "https://kintovo.xyz/");
     assert.equal(redirect("kintovo.xyz", "/workspace"), null, "the canonical host is never redirected");
     assert.equal(redirect("KINTOVO.XYZ:443", "/workspace"), null, "host matching ignores case and port");
-    assert.equal(redirect("kintovo.vercel.app", "/api/webhooks/paystack"), null, "webhooks keep working on the old host");
+    assert.equal(redirect("kintovo.vercel.app", "/api/webhooks/paga/payouts"), null, "webhooks keep working on the old host");
     assert.equal(redirect("kintovo.vercel.app", "/api/auth/callback/google"), null);
     assert.equal(redirect("kintovo.vercel.app", "/api/health"), null);
     assert.equal(redirect("kintovo.vercel.app", "/monitoring"), null);

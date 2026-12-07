@@ -15,7 +15,7 @@ import type { Prisma } from "@/generated/prisma/client";
  * - A failing handler is retried with backoff; after MAX_ATTEMPTS it becomes DEAD and the
  *   System health check alerts Admins.
  * - Handlers must be idempotent: a retry after an uncertain outcome must not repeat a payment.
- *   Payment handlers reuse the original provider reference, which the provider treats as the same
+ *   The Paga handlers reuse the original provider reference, which Paga treats as the same
  *   operation, or rely on a claim column that prevents a second submission.
  */
 

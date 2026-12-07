@@ -7,7 +7,7 @@ import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { canApproveSpend, canManageProjects } from "@/server/permissions";
 import { snapshotAgreementFee } from "@/server/finance/snapshots";
-import { activePaymentModel, createFundingForMilestone } from "@/server/finance/funding";
+import { createFundingForMilestone, paymentMode } from "@/server/finance/funding";
 import { financialPermission } from "@/server/finance/verification";
 
 const splitLines = (value: string, max = 12) => [...new Set(value.split("\n").map((item) => item.trim()).filter(Boolean))].slice(0, max);
@@ -186,7 +186,7 @@ export async function acceptAgreement(formData: FormData) {
   const isTalent = agreement.engagement.professional.userId === user.id;
   if (!isBuyer && !isTalent) return actionError("You are not a party to this agreement.");
   if (isBuyer && agreement.buyerAcceptedAt || isTalent && agreement.talentAcceptedAt) return actionError("You have already accepted this agreement.");
-  if (await activePaymentModel(db, { organisationId: agreement.engagement.project.organisationId, professionalUserId: agreement.engagement.professional.userId })) {
+  if (await paymentMode(db, { organisationId: agreement.engagement.project.organisationId, professionalUserId: agreement.engagement.professional.userId })) {
     // DR-002 decision 7: agreements with payment terms need financial verification first.
     const verification = isBuyer
       ? await db.financialVerification.findUnique({ where: { organisationId_kind: { organisationId: agreement.engagement.project.organisationId, kind: "BUSINESS_KYB" } } })

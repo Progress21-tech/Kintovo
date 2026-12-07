@@ -6,7 +6,7 @@ import { ASSETS } from "@/server/finance/money";
  * Provider-neutral, multi-asset double-entry ledger (ADR-007; payment-readiness.md §3).
  *
  * SHADOW MODE: entries are projected from existing records (src/server/ledger-projector.ts) and
- * reconciled daily. The obligation records remain authoritative; nothing reads this
+ * reconciled daily. The obligation and Paga tables remain authoritative; nothing reads this
  * ledger to move money.
  *
  * Rules enforced here:

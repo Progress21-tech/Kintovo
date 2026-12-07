@@ -175,7 +175,7 @@ describe("funding ledger entries", () => {
 
 describe("no live provider in Stage 5A", () => {
   test("only the mock exists, and it refuses to run in production", () => {
-    for (const name of ["PAYSTACK", "FLUTTERWAVE", "PAYLUK", "BUSHA"]) assert.throws(() => getEscrowProvider(name), ProviderNotApprovedError, name);
+    for (const name of ["PAYSTACK", "FLUTTERWAVE", "PAGA", "PAYLUK", "BUSHA"]) assert.throws(() => getEscrowProvider(name), ProviderNotApprovedError, name);
     const previous = process.env.VERCEL_ENV;
     process.env.VERCEL_ENV = "production";
     try {

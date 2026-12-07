@@ -28,12 +28,25 @@ function check(key: string, area: string, label: string, status: HealthStatus, s
 export async function collectSystemHealth(): Promise<HealthCheck[]> {
   const [
     schema,
+    transfersStale, transfersVeryStale,
+    payoutsInFlight, reversalsOwed, withdrawalsFailed,
+    accountsFailed, accountsPendingLong,
+    usdFailedRecently, usdTopUpPendingLong,
     webhooksUnprocessed,
     obligationsFailed, liveObligationsPendingLong,
     emailBacklog,
     storedObjectBytes,
   ] = await Promise.all([
     getSchemaStatus(),
+    db.pagaCompensationTransfer.count({ where: { completedAt: null, createdAt: { lt: ago(HOUR) } } }),
+    db.pagaCompensationTransfer.count({ where: { completedAt: null, createdAt: { lt: ago(24 * HOUR) } } }),
+    db.pagaPayout.count({ where: { chargeCompletedAt: { not: null }, payoutCompletedAt: null, providerReversalId: null, createdAt: { lt: ago(HOUR) } } }),
+    db.pagaPayout.count({ where: { providerReversalId: { not: null }, reimbursedAt: null } }),
+    db.withdrawalRequest.count({ where: { status: "PAYOUT_FAILED" } }),
+    db.pagaAccount.count({ where: { status: "FAILED" } }),
+    db.pagaAccount.count({ where: { status: "PENDING", createdAt: { lt: ago(HOUR) } } }),
+    db.pagaUsdCollection.count({ where: { status: { in: ["FUNDING_FAILED", "FAILED"] }, createdAt: { gte: ago(7 * 24 * HOUR) } } }),
+    db.pagaUsdCollection.count({ where: { status: "TOP_UP_PENDING", createdAt: { lt: ago(HOUR) } } }),
     db.paymentWebhookEvent.count({ where: { processedAt: null, receivedAt: { lt: ago(15 * 60 * 1000) } } }),
     db.compensationObligation.count({ where: { status: "FAILED", simulated: false } }),
     db.compensationObligation.count({ where: { status: "PENDING", simulated: false, createdAt: { lt: ago(24 * HOUR) } } }),
@@ -65,7 +78,7 @@ export async function collectSystemHealth(): Promise<HealthCheck[]> {
   // Shadow ledger (ADR-007): compared with the authoritative payment records.
   // Bring the projection up to date first (idempotent and cheap once caught up), so a fresh
   // deploy does not report every open obligation as a difference before the daily job runs.
-  const ledger = await projectLedger().then(() => reconcileLedger()).catch((error) => ({ issues: [{ kind: "UNBALANCED_ENTRY" as const, detail: `Reconciliation failed: ${error instanceof Error ? error.message : String(error)}` }], checkedPayables: 0 }));
+  const ledger = await projectLedger().then(() => reconcileLedger()).catch((error) => ({ issues: [{ kind: "UNBALANCED_ENTRY" as const, detail: `Reconciliation failed: ${error instanceof Error ? error.message : String(error)}` }], checkedPayables: 0, checkedWallets: 0 }));
   const unbalanced = ledger.issues.filter((issue) => issue.kind === "UNBALANCED_ENTRY").length;
 
   const jobs = await jobFreshness();
@@ -96,18 +109,39 @@ export async function collectSystemHealth(): Promise<HealthCheck[]> {
       !smtp ? "SMTP is not configured: account and notification emails are not sent."
         : emailBacklog ? `${plural(emailBacklog, "notification")} older than 2 hours have not been emailed. Check that the scheduled job is running.`
         : "No email backlog."),
+    check("compensationTransfers", "Payments", "Compensation transfers",
+      transfersVeryStale ? "fail" : transfersStale ? "warn" : "ok",
+      transfersStale ? `${plural(transfersStale, "Paga transfer")} not confirmed after 1 hour${transfersVeryStale ? ` (${transfersVeryStale} after 24 hours)` : ""}. Reconcile in Finance operations.` : "No unconfirmed transfers.",
+      "/workspace/operations/finance"),
     check("obligations", "Payments", "Compensation obligations",
       obligationsFailed ? "fail" : liveObligationsPendingLong ? "warn" : "ok",
       obligationsFailed || liveObligationsPendingLong
         ? [obligationsFailed && `${plural(obligationsFailed, "obligation")} failed`, liveObligationsPendingLong && `${liveObligationsPendingLong} pending for more than 24 hours`].filter(Boolean).join("; ") + "."
         : "No failed or overdue obligations.",
       "/workspace/operations/finance"),
+    check("payouts", "Payments", "Withdrawals and payouts",
+      reversalsOwed || withdrawalsFailed ? "fail" : payoutsInFlight ? "warn" : "ok",
+      reversalsOwed || withdrawalsFailed || payoutsInFlight
+        ? [reversalsOwed && `${plural(reversalsOwed, "reversed payout")} not yet reimbursed`, withdrawalsFailed && `${plural(withdrawalsFailed, "withdrawal")} with a failed payout`, payoutsInFlight && `${plural(payoutsInFlight, "payout")} charged but not confirmed after 1 hour`].filter(Boolean).join("; ") + "."
+        : "No failed, reversed or stuck payouts.",
+      "/workspace/operations/finance"),
+    check("pagaAccounts", "Payments", "Paga account provisioning",
+      accountsFailed ? "warn" : accountsPendingLong ? "warn" : "ok",
+      accountsFailed || accountsPendingLong
+        ? [accountsFailed && `${plural(accountsFailed, "account")} failed to provision`, accountsPendingLong && `${accountsPendingLong} still pending after 1 hour`].filter(Boolean).join("; ") + ". The background queue retries setup automatically; tasks that give up are listed below."
+        : "No failed or pending accounts.",
+      "/workspace/admin/webhooks"),
     check("ledger", "Payments", "Payment ledger (shadow)",
       unbalanced ? "fail" : ledger.issues.length ? "warn" : "ok",
       ledger.issues.length
         ? `${plural(ledger.issues.length, "difference")} between the shadow ledger and the payment records: ${ledger.issues.slice(0, 3).map((issue) => issue.detail).join(" ")}${ledger.issues.length > 3 ? " …" : ""}`
-        : `Matches the payment records (${ledger.checkedPayables} payable balances checked). Shadow mode: payments still use the existing records.`,
+        : `Matches the payment records (${ledger.checkedPayables} payable balances, ${ledger.checkedWallets} wallets checked). Shadow mode: payments still use the existing records.`,
       "/workspace/operations/finance"),
+    check("usdCollections", "Payments", "USD collections",
+      usdFailedRecently || usdTopUpPendingLong ? "warn" : "ok",
+      usdFailedRecently || usdTopUpPendingLong
+        ? [usdFailedRecently && `${plural(usdFailedRecently, "collection")} failed in the last 7 days`, usdTopUpPendingLong && `${usdTopUpPendingLong} top-up pending after 1 hour`].filter(Boolean).join("; ") + "."
+        : "No failed or stuck USD collections."),
     check("webhooks", "Payments", "Provider webhooks",
       webhooksUnprocessed ? "warn" : "ok",
       webhooksUnprocessed ? `${plural(webhooksUnprocessed, "webhook event")} unprocessed for more than 15 minutes.` : "All received events are processed.",

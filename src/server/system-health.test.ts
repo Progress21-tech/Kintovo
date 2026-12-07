@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 
 /**
  * System health checks and the Admin alert digest, against the local test database.
- * Creates a fictional Admin and a failed live compensation obligation, and removes them afterwards.
+ * Creates a fictional Admin and a failed Paga account, and removes them afterwards.
  */
 const enabled = Boolean(process.env.DATABASE_URL) && process.env.SKIP_DB_TESTS !== "1";
 const run = `health_${randomUUID().slice(0, 8)}`;
@@ -14,7 +14,6 @@ describe("system health (database)", { skip: !enabled && "DATABASE_URL is not se
   let db: typeof import("./db").db;
   let health: typeof import("./system-health");
   let adminId = "";
-  let obligationId = "";
   const startedAt = new Date();
 
   before(async () => {
@@ -22,7 +21,7 @@ describe("system health (database)", { skip: !enabled && "DATABASE_URL is not se
     health = await import("./system-health");
     const admin = await db.user.create({ data: { name: "Health Admin", email: `${run}@example.test`, passwordHash: "x", platformRole: "ADMIN" } });
     adminId = admin.id;
-    obligationId = (await db.compensationObligation.create({ data: { reference: `${run}-obl`, recipientId: admin.id, createdById: admin.id, amount: 1000, currency: "NGN", status: "FAILED", provider: "MANUAL", simulated: false } })).id;
+    await db.pagaAccount.create({ data: { userId: admin.id, accountReference: `${run}-acct`, provisioningReference: `${run}-prov`, status: "FAILED", provisioningError: "test" } });
     // Earlier local runs may have recorded an identical alert; start from a clean window.
     await db.auditLog.deleteMany({ where: { action: "SYSTEM_HEALTH_ALERT", entityType: "System" } });
   });
@@ -30,20 +29,18 @@ describe("system health (database)", { skip: !enabled && "DATABASE_URL is not se
   after(async () => {
     await db.auditLog.deleteMany({ where: { action: "SYSTEM_HEALTH_ALERT", entityType: "System", createdAt: { gte: startedAt } } });
     await db.notification.deleteMany({ where: { userId: adminId } });
-    await db.journalEntry.deleteMany({ where: { sourceId: obligationId } });
-    await db.ledgerAccount.deleteMany({ where: { ownerId: adminId } });
-    await db.compensationObligation.deleteMany({ where: { id: obligationId } });
+    await db.pagaAccount.deleteMany({ where: { userId: adminId } });
     await db.user.deleteMany({ where: { id: adminId } });
   });
 
-  test("reports every check with a status, and flags the failed obligation", async () => {
+  test("reports every check with a status, and flags the failed Paga account", async () => {
     const checks = await health.collectSystemHealth();
     assert.ok(checks.length >= 10);
     for (const item of checks) assert.ok(["ok", "warn", "fail"].includes(item.status), item.key);
     assert.equal(checks.find((item) => item.key === "schema")?.status, "ok");
-    const obligations = checks.find((item) => item.key === "obligations");
-    assert.equal(obligations?.status, "fail");
-    assert.match(obligations!.summary, /failed/);
+    const paga = checks.find((item) => item.key === "pagaAccounts");
+    assert.equal(paga?.status, "warn");
+    assert.match(paga!.summary, /failed to provision/);
     assert.notEqual(health.worstStatus(checks), "ok");
   });
 
@@ -54,7 +51,7 @@ describe("system health (database)", { skip: !enabled && "DATABASE_URL is not se
     assert.ok(first.alerted >= 1);
     const mine = sent.find((item) => item.to === `${run}@example.test`);
     assert.ok(mine, "the test Admin is emailed");
-    assert.match(mine!.body, /Compensation obligations/);
+    assert.match(mine!.body, /Paga account provisioning/);
     const inApp = await db.notification.findFirst({ where: { userId: adminId, href: "/workspace/admin/health" } });
     assert.ok(inApp?.emailedAt, "in-app copy is marked as emailed so it is not sent twice");
 
