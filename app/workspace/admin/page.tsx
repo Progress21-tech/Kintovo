@@ -38,7 +38,7 @@ export default async function AdminPage() {
   const links = [
     { href: "/workspace/admin/users", title: "People and accounts", description: "Review activity and profile status; suspend, restore, or permanently ban accounts." },
     { href: "/workspace/operations", title: "Operations overview", description: "Review queues, platform activity, and operational counts." },
-    { href: "/workspace/operations/settings", title: "Feature controls", description: "Pause or enable new briefs, campaigns, and attribution." },
+    { href: "/workspace/operations/settings", title: "Platform settings", description: "Edit Specialist rate ceilings and manage brief, campaign, and attribution settings." },
     { href: "/workspace/operations/trust", title: "Trust review", description: "Review submitted portfolio and market evidence." },
     { href: "/workspace/operations/finance", title: "Financial monitoring", description: "Inspect simulated obligations, settlements, refunds, and exceptions." },
     { href: "/workspace/operations/disputes", title: "Dispute review", description: "Record operational review decisions and resolution notes." },

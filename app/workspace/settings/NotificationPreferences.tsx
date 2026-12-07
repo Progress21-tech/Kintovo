@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/SubmitButton";
 import { notificationCategories, channelEnabled, type NotificationCategory, type PreferenceRow } from "@/server/notifications";
 import { saveNotificationPreferences } from "./actions";
 
@@ -16,7 +17,7 @@ export function NotificationPreferences({ preferences, saved, emailConfigured }:
               <td><input type="checkbox" aria-label={`Email: ${meta.label}`} name={`email:${category}`} defaultChecked={channelEnabled(preferences, category, "email")} /></td></tr>;
           })}
         </tbody></table></div>
-        <button className="button button-primary button-small">Save preferences</button>
+        <SubmitButton pendingLabel="Saving preferences…" className="button button-primary button-small">Save preferences</SubmitButton>
       </form>
     </div>
   </section>;

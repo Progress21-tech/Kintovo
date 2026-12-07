@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useRef, useState, useTransition } from "react";
+import { useDraftAction } from "@/components/useDraftAction";
+
+import { useRef, useState, useTransition } from "react";
 import { FormStatus } from "@/components/FormStatus";
 import { saveProfile, suggestCreatorProfile, suggestSpecialistProfile } from "./actions";
 
@@ -16,7 +18,7 @@ export type ProfileValues = {
 };
 
 export function ProfileForm({ profile, context }: { profile: ProfileValues; context: "SPECIALIST" | "CREATOR" }) {
-  const [state, action, pending] = useActionState(saveProfile, {});
+  const { state, action, pending, onReset } = useDraftAction(saveProfile);
   const [suggesting, startSuggestion] = useTransition();
   const [aiConsent, setAiConsent] = useState(false);
   const [aiError, setAiError] = useState("");
@@ -81,7 +83,7 @@ export function ProfileForm({ profile, context }: { profile: ProfileValues; cont
       }
     });
   }
-  return <form ref={formRef} action={action} className="panel form-panel">
+  return <form ref={formRef} action={action} onReset={onReset} className="panel form-panel">
     <input type="hidden" name="context" value={context} />
     {isCreator ? <>
       <div className="form-section"><h2>Creator profile</h2><p>UGC production is welcome even when you do not publish to your own audience. Audience evidence is optional unless it is relevant to the work you want.</p>

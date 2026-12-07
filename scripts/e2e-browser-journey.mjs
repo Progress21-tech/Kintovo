@@ -218,7 +218,7 @@ const rate = async (page, who) => {
   if (await r.evaluate((el) => el.tagName) === "SELECT") await r.selectOption("5"); else await form.locator("input[name=rating][value='5']").check();
   await form.locator("textarea[name=comment]").fill(`QA rating from ${who}`).catch(() => {});
   await form.locator("button").last().click();
-  await form.locator(".form-success, .form-alert").first().waitFor({ timeout: 20000 });
+  await page.getByRole("status").filter({ hasText: "Your recorded rating is 5/5." }).waitFor({ timeout: 20000 });
 };
 await step(biz, "business rates specialist", () => rate(biz, "business"));
 await step(spec, "specialist rates business", () => rate(spec, "specialist"));
@@ -232,6 +232,9 @@ await step(spec, "duplicate rating is refused cleanly", async () => {
 const cbuyer = await newSession("buyer-campaign");
 await step(cbuyer, "sign in buyer for campaign", () => signIn(cbuyer, "buyer@example.test"));
 const ctitle = `QA campaign ${stamp}`;
+const campaignCard = (page) => page.locator("article.campaign-card").filter({
+  has: page.getByRole("heading", { name: ctitle, exact: true }),
+});
 await step(cbuyer, "create campaign inviting creator", async () => {
   await cbuyer.goto(`${BASE}/workspace/campaigns`);
   await cbuyer.click("summary:has-text('Create a campaign')");
@@ -250,11 +253,11 @@ const creator = await newSession("creator");
 await step(creator, "sign in creator", () => signIn(creator, "creator@example.test"));
 await step(creator, "creator accepts campaign terms", async () => {
   await creator.goto(`${BASE}/workspace/campaigns`);
-  await panelWith(creator, ctitle).locator("button:has-text('Accept campaign terms')").click();
+  await campaignCard(creator).locator("button:has-text('Accept campaign terms')").click();
   await creator.waitForTimeout(2500); await creator.reload();
 }, { expectText: "Submit content for approval" });
 await step(creator, "creator submits content", async () => {
-  const f = creator.locator("form").filter({ has: creator.locator("button:has-text('Submit content for approval')") }).first();
+  const f = campaignCard(creator).locator("form").filter({ has: creator.locator("button:has-text('Submit content for approval')") }).first();
   await f.locator("input[name=title]").fill("QA exam video");
   await f.locator("input[name=submissionUrl]").fill("https://example.com/qa-video").catch(() => {});
   await f.locator("textarea[name=note]").fill("Draft video for approval, 30 seconds.");
@@ -263,16 +266,15 @@ await step(creator, "creator submits content", async () => {
 }, { expectText: "QA exam video" });
 await step(cbuyer, "business approves content", async () => {
   await cbuyer.goto(`${BASE}/workspace/campaigns`);
-  const f = cbuyer.locator("form").filter({ hasText: "QA exam video" }).filter({ has: cbuyer.locator("button[name=decision][value=APPROVED]") }).first();
-  const fallback = cbuyer.locator("form").filter({ has: cbuyer.locator("button[name=decision][value=APPROVED]") }).filter({ has: cbuyer.locator("[name=reviewerNote]") }).last();
-  const form = (await f.count()) ? f : fallback;
+  const content = campaignCard(cbuyer).locator(".submission-card").filter({ hasText: "QA exam video" });
+  const form = content.locator("form").filter({ has: cbuyer.locator("button[name=decision][value=APPROVED]") });
   await form.locator("[name=reviewerNote]").fill("QA approved for publishing.");
   await form.locator("button[name=decision][value=APPROVED]").click();
   await cbuyer.waitForTimeout(2500);
 });
 await step(creator, "creator records publication", async () => {
   await creator.goto(`${BASE}/workspace/campaigns`);
-  const f = creator.locator("form").filter({ has: creator.locator("button:has-text('Record publication')") }).first();
+  const f = campaignCard(creator).locator(".submission-card").filter({ hasText: "QA exam video" }).locator("form");
   await f.locator("input[name=publishedUrl]").fill("https://example.com/qa-published");
   await f.locator("button:has-text('Record publication')").click();
   await creator.waitForTimeout(2500); await creator.reload();
