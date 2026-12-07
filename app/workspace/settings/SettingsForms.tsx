@@ -27,6 +27,6 @@ export function SettingsForms({ user, organisations }: { user: { name: string; e
   return <>
     <section className="panel"><div className="panel-header"><div><h2>Personal information</h2><span className="field-note">Your name and contact details used by Kintovo.</span></div></div><div className="panel-content"><PersonalForm {...user} /></div></section>
     {organisations.length > 0 && <section className="review-list settings-organisations"><h2 className="section-subhead">Business workspaces</h2>{organisations.map((organisation) => <OrganisationForm key={organisation.id} organisation={organisation} />)}</section>}
-    <section className="panel"><div className="panel-header"><div><h2>Contact Operations</h2><span className="field-note">Send an account complaint or request help. Project-specific delivery disputes belong in the project workspace.</span></div></div><div className="panel-content"><ComplaintForm /></div></section>
+    <section className="panel" id="support"><div className="panel-header"><div><h2>Contact Operations</h2><span className="field-note">Send an account complaint or request help. Project-specific delivery disputes belong in the project workspace.</span></div></div><div className="panel-content"><ComplaintForm /></div></section>
   </>;
 }

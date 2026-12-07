@@ -7,6 +7,16 @@ export default function TermsPage() {
     <p className="lead">These terms describe how the Kintovo service works and what you agree to when you create an account or use it. Please read them with the <a className="text-link" href="/privacy">Privacy Notice</a>.</p>
     <div className="legal-note">Kintovo is a marketplace that connects businesses with Specialists and Creators. It does not hold your money, it is not an escrow service, and it does not claim any regulatory licence or approval.</div>
 
+    <nav className="policy-nav" aria-label="Common topics">
+      <strong>Jump to a topic</strong>
+      <ul>
+        <li><a href="#agreements">Agreements</a></li>
+        <li><a href="#verification">Verification</a></li>
+        <li><a href="#payments">Payments</a></li>
+        <li><a href="#support">Support and complaints</a></li>
+      </ul>
+    </nav>
+
     <h2>1. Who can use Kintovo</h2>
     <p>You must be at least 18 years old and able to enter a binding contract. If you use Kintovo for a business, you confirm that you are authorised to act for it, and the business is bound by these terms. You must give accurate account and profile information, keep it up to date, and keep your sign-in details safe. You are responsible for activity on your account. Tell us promptly through Settings and Support if you think your account has been misused.</p>
 
@@ -20,11 +30,11 @@ export default function TermsPage() {
     <p>A business can find published Specialists, shortlist them and invite them to a project. A published Specialist can also see approved project goals and express interest. In both cases the Specialist makes a proposal setting out the scope, deliverables, amount, deadline and acceptance criteria. The business can accept it, make a counter-offer or decline it.</p>
     <p>Each Specialist has a level, set and raised through Kintovo&apos;s assessments. Each level has a maximum fee per project for each currency (a fee ceiling). Proposals and counter-offers must stay within the ceiling for the Specialist&apos;s level. Negotiation is allowed within it.</p>
 
-    <h2>5. Agreements</h2>
+    <h2 id="agreements" tabIndex={-1}>5. Agreements</h2>
     <p>When a proposal is accepted, Kintovo creates a versioned agreement recording the scope, deliverables, amount, deadlines, acceptance criteria, revisions and the rights in the work. It becomes binding between the business and the Specialist when both accept it in Kintovo. Changes need a new version accepted by both. Kintovo is not a party to the agreement between the business and the Specialist and does not guarantee either side&apos;s performance; it provides the tools, the records and the review process described here.</p>
     <p>Unless the agreement says otherwise, rights in the delivered work pass to the business once the milestone for that work has been paid, and the Specialist may show the work in their portfolio unless the agreement makes it confidential.</p>
 
-    <h2>6. Identity and business verification</h2>
+    <h2 id="verification" tabIndex={-1}>6. Identity and business verification</h2>
     <p>Before you accept an agreement that includes payment, Kintovo asks you to verify your identity:</p>
     <ul>
       <li><strong>Specialists</strong> verify with a Bank Verification Number (BVN) or National Identification Number (NIN), and a check that the person is the holder of that ID. An ID can verify only one Kintovo account.</li>
@@ -32,7 +42,7 @@ export default function TermsPage() {
     </ul>
     <p>These checks are carried out through our verification provider, Prembly. Some results are decided automatically and others are sent to a Kintovo reviewer, who records a reason for each decision. Kintovo may refuse, restrict or withdraw verification where the information does not match, the checks are not passed, or there are signs of fraud. Verification is a check of the information supplied, not an endorsement. You can ask for a review of a verification decision through Settings and Support.</p>
 
-    <h2>7. Payments</h2>
+    <h2 id="payments" tabIndex={-1}>7. Payments</h2>
     <p>Kintovo offers two ways to pay for a milestone. Only one is switched on for a given business and Specialist at a time, so a milestone is never paid twice.</p>
     <p><strong>Kintovo wallet (Paga).</strong> Each verified business, Specialist and Creator can open a wallet: an NGN account in their own name, provided and held by our payment partner Paga under its licence, not by Kintovo. A business funds its wallet by bank transfer to its account number and sees its balance in Kintovo. When the business approves a milestone, Kintovo instructs Paga to move the agreed amount from the business&apos;s wallet to the Specialist&apos;s or Creator&apos;s wallet. They see their balance in Kintovo and can withdraw it to their own verified bank account; Kintovo&apos;s finance team reviews each withdrawal after a 24-hour hold. Paga&apos;s own terms also apply to your wallet, and Paga verifies wallet holders as its licence requires.</p>
     <p><strong>Direct payment (Paystack).</strong> Where the wallet isn&apos;t used, the business pays for a milestone after it approves the work, by card or bank transfer through our payment processor Paystack. The Specialist&apos;s share is paid to their registered bank account on Paystack&apos;s settlement schedule, and the milestone shows as paid out once Kintovo&apos;s finance team has confirmed the settlement.</p>
@@ -47,7 +57,7 @@ export default function TermsPage() {
     <h2>8. Campaigns</h2>
     <p>Creator referral clicks are tracked by Kintovo. Conversion entries may be submitted manually and reviewed; manual attribution is not provider-verified sales data. A campaign bonus is recorded only when the attribution review approves it.</p>
 
-    <h2>9. Ratings, complaints and support</h2>
+    <h2 id="support" tabIndex={-1}>9. Ratings, complaints and support</h2>
     <p>After completed work, each participant may submit one rating for the other party. Ratings must be accurate, relevant and based on the recorded work. You can contact Operations through Settings and Support, or report a delivery issue from the project workspace. Complaints are recorded and answered by a person.</p>
 
     <h2>10. Acceptable use</h2>

@@ -967,3 +967,20 @@ h1, .section-heading h2, .auth-card h2, .dashboard-empty h2, .metric strong, .ho
 .copy-link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .copy-link code { user-select: all; overflow-wrap: anywhere; }
 .copy-link [role="status"] { color: var(--muted); font-size: 12px; }
+
+.policy-nav {
+  margin-block: 1.75rem;
+  padding: 1rem 1.25rem;
+  background: var(--paper);
+  border-block: 1px solid var(--line);
+}
+.policy-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1.25rem;
+  padding: 0;
+  margin: .5rem 0 0;
+  list-style: none;
+}
+.policy-nav a { display: inline-block; padding-block: .4rem; text-decoration: underline; }
+.prose-page h2[id], #support { scroll-margin-top: 6rem; }

@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/SubmitButton";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
 import { requireUser } from "@/server/access";
@@ -47,14 +48,15 @@ export default async function VerificationReviewPage() {
         <ul className="review-history">{v.checks.map((check, index) => <li key={index}><div><strong>{check.checkType.replaceAll("_", " ")} · {check.outcome.replaceAll("_", " ")}</strong><small>{check.createdAt.toLocaleString("en-NG")}{check.reasonCode ? ` · ${check.reasonCode}` : ""}{check.confidence !== null ? ` · confidence ${check.confidence}` : ""}{check.riskLevel ? ` · risk ${check.riskLevel}` : ""}</small></div></li>)}</ul>
         <form action={decideVerificationAction} className="review-decision-form">
           <input type="hidden" name="verificationId" value={v.id} />
-          <label>Decision<select name="decision" defaultValue="NOT_STARTED">
+          <label>Decision<select name="decision" required defaultValue="">
+            <option disabled value="">Choose a decision</option>
             <option value="VERIFIED">Verify: the evidence is sufficient</option>
             <option value="NOT_STARTED">Reopen: let them try again</option>
             <option value="RESTRICTED">Restrict: block new financial actions</option>
             <option value="REJECTED">Reject</option>
           </select></label>
           <label>Reason<textarea name="note" required minLength={5} maxLength={500} placeholder="What you checked and why you decided this" /></label>
-          <button className="button button-primary">Record decision</button>
+          <SubmitButton className="button button-primary" pendingLabel="Recording decision…">Record decision</SubmitButton>
         </form>
       </div>
     </article>) : <p className="field-note">Nothing is waiting for review.</p>}</section>

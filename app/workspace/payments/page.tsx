@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/SubmitButton";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { PageHeader } from "@/components/PageHeader";
@@ -41,9 +42,9 @@ export default async function PaymentsPage() {
             {item.holdReason && <p className="form-alert">This payment is on hold for review by our finance team.</p>}
             {attempt?.status === "FAILED" && attempt.failureReason && <p className="field-note">Last attempt: {attempt.failureReason}</p>}
             <div className="finance-actions">
-              {payable && <form action={payMilestoneAction}><input type="hidden" name="fundingId" value={item.id} /><button className="button button-primary">{item.status === "PAYMENT_FAILED" ? "Try paying again" : `Pay ${formatNaira(item.totalDueMinor)}`}</button></form>}
+              {payable && <form action={payMilestoneAction}><input type="hidden" name="fundingId" value={item.id} /><SubmitButton className="button button-primary" pendingLabel="Opening checkout…">{item.status === "PAYMENT_FAILED" ? "Try paying again" : `Pay ${formatNaira(item.totalDueMinor)}`}</SubmitButton></form>}
               {continueUrl && payableOrgs.has(item.organisationId) && <a className="button button-primary" href={continueUrl} rel="noopener noreferrer">Continue to payment</a>}
-              {attempt && ["CREATED", "INITIALIZED", "PENDING", "ABANDONED"].includes(attempt.status) && payableOrgs.has(item.organisationId) && <form action={checkPaymentAction}><input type="hidden" name="attemptId" value={attempt.id} /><button className="button button-secondary button-small">Check payment status</button></form>}
+              {attempt && ["CREATED", "INITIALIZED", "PENDING", "ABANDONED"].includes(attempt.status) && payableOrgs.has(item.organisationId) && <form action={checkPaymentAction}><input type="hidden" name="attemptId" value={attempt.id} /><SubmitButton className="button button-secondary button-small" pendingLabel="Checking status…">Check payment status</SubmitButton></form>}
             </div>
           </div>
         </article>;
