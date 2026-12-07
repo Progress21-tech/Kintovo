@@ -69,7 +69,7 @@ if (MODE === "sandbox") {
   record(!(await has(buyer, "h2:has-text('Milestone payments')")), "production: no Milestone payments section");
   record(!(await has(finance, "a[href='/workspace/operations/collections']")), "production: no Milestone collections link");
   await open(finance, "/workspace/operations/collections");
-  record(await has(finance, "text=never enabled in production"), "production: collections page says sandbox is off");
+  record(await has(finance, "text=Milestone collections are unavailable for this account"), "production: collections page says sandbox is off");
 }
 
 const pages = [specialist, buyer, finance, admin];

@@ -91,3 +91,13 @@ node scripts/e2e-browser-journey.mjs
 ```
 
 Use the participant sessions to check comprehension of ceiling limits, negotiation status and the next person responsible for a milestone. Screen-reader walkthroughs, physical-device testing, live object storage and external providers need separate verification.
+
+## Account recovery, operations and finance
+
+The follow-up covers missing and expired reset links, specialist assessment assignment and review, operations queue navigation, payment and verification feedback, and section links in the published legal documents. The branch builds on the Paga wallet release. The four main audience links still lead to the matching homepage sections. See the mobile captures for [password recovery](screenshots/mobile-password-recovery.png) and [terms navigation](screenshots/mobile-terms-topics.png).
+
+The additional responsive sweep opens 28 role and route pairs at 320 × 740, 768 × 1024 and 1366 × 900. It covers public About, Contact, Terms, Privacy, the four audience and how-it-works redirects, both password recovery routes, specialist assessments, verification and earnings, business payments, the payment return, verification and funding, plus 11 operations routes including the overview. The Chromium sweep passed all 84 checks. Separate Chromium flows verified a reset with a local fixture token, sign-in with the updated password, and an assessment from assignment through evidence, score and reviewer feedback.
+
+Run the finance screen checks with `MODE=sandbox node scripts/e2e-browser-finance-sandbox.mjs` and `MODE=production node scripts/e2e-browser-finance-sandbox.mjs` against the corresponding local server modes. All 16 sandbox checks and 7 production-mode checks passed with fictional data. The screen tests did not submit requests to payment or verification providers.
+
+Human sessions, assistive technology and physical devices still need direct testing. Use approved test accounts and the providers’ own test environments to verify email delivery, live camera capture, object storage and provider flows.
