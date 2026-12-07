@@ -984,3 +984,11 @@ h1, .section-heading h2, .auth-card h2, .dashboard-empty h2, .metric strong, .ho
 }
 .policy-nav a { display: inline-block; padding-block: .4rem; text-decoration: underline; }
 .prose-page h2[id], #support { scroll-margin-top: 6rem; }
+
+.auth-recovery-intro { margin-top: 58px; }
+.auth-recovery .auth-bottom a { color: #a93423; }
+@media (max-width: 680px) {
+  .auth-recovery { grid-template-rows: auto 1fr; }
+  .auth-recovery .auth-aside { min-height: 0; }
+  .auth-recovery-intro { margin-top: 24px; }
+}

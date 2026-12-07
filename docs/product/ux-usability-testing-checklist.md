@@ -101,3 +101,5 @@ The additional responsive sweep opens 28 role and route pairs at 320 × 740, 768
 Run the finance screen checks with `MODE=sandbox node scripts/e2e-browser-finance-sandbox.mjs` and `MODE=production node scripts/e2e-browser-finance-sandbox.mjs` against the corresponding local server modes. All 16 sandbox checks and 7 production-mode checks passed with fictional data. The screen tests did not submit requests to payment or verification providers.
 
 Human sessions, assistive technology and physical devices still need direct testing. Use approved test accounts and the providers’ own test environments to verify email delivery, live camera capture, object storage and provider flows.
+
+After the recovery link contrast fix, an axe-core scan reported zero violations across the ten sampled public and Operations pages at 390 × 900. The scan used the WCAG 2.0 and 2.1 A and AA rule tags. Chromium verified keyboard navigation to legal sections, and WebKit reproduced the public recovery and legal navigation checks. The signed-in WebKit run and Firefox run did not complete in this environment.
