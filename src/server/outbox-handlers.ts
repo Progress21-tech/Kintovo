@@ -5,7 +5,6 @@ import { OutboxSkip, enqueue, registerOutboxHandler } from "@/server/outbox";
 import { ensurePagaOrganisationAccount, ensurePagaUserAccount } from "@/server/paga-accounts";
 import { transferApprovedMilestoneCompensation } from "@/server/paga-compensation";
 import { startPagaBankTransfer } from "@/server/paga-payouts";
-import { topUpPagaSubsidiaryAccount } from "@/server/paga";
 import "@/server/finance/escrow-outbox";
 import "@/server/finance/collections-outbox";
 
@@ -15,8 +14,7 @@ import "@/server/finance/collections-outbox";
  * decide between "done" and "retry later". None of them can cause a second payment:
  * - provisioning and transfers reuse the record's original Paga reference, which Paga treats
  *   as the same operation;
- * - a bank payout is claimed with `payoutStartedAt` before it is sent, and never re-sent;
- * - USD top-ups reuse the collection's `topUpReference`.
+ * - a bank payout is claimed with `payoutStartedAt` before it is sent, and never re-sent.
  */
 
 export const OUTBOX_TYPES = {
@@ -34,7 +32,6 @@ export const outboxKeys = {
   provision: (kind: "user" | "organisation", id: string) => `paga.provision:${kind}:${id}`,
   compensation: (obligationId: string) => `paga.compensation:${obligationId}`,
   startPayout: (payoutId: string) => `paga.startPayout:${payoutId}`,
-  usdTopUp: (collectionId: string) => `paga.usdTopUp:${collectionId}`,
 };
 
 registerOutboxHandler(OUTBOX_TYPES.pagaProvision, async (payload) => {
@@ -82,23 +79,9 @@ registerOutboxHandler(OUTBOX_TYPES.pagaStartPayout, async (payload) => {
   throw new Error(after?.failureReason ?? "The bank payout has not been submitted yet.");
 });
 
-registerOutboxHandler(OUTBOX_TYPES.pagaUsdTopUp, async (payload) => {
-  const id = text(payload.collectionId);
-  const collection = await db.pagaUsdCollection.findUnique({ where: { id }, include: { account: { select: { accountReference: true } } } });
-  if (!collection || !collection.creditedAmountMinor) throw new OutboxSkip("No credited USD collection to top up.");
-  if (collection.status === "COMPLETED") return "The top-up is already complete.";
-  const topUp = await topUpPagaSubsidiaryAccount({
-    accountReference: collection.account.accountReference,
-    referenceNumber: collection.topUpReference,
-    amountNgn: (Number(collection.creditedAmountMinor) / 100).toFixed(2),
-    narration: `USD collection ${collection.referenceNumber}`.slice(0, 100),
-  });
-  if (String(topUp.statusCode) !== "0") {
-    const reason = "Paga has not confirmed the NGN account top-up; it will be retried with the same reference.";
-    await db.pagaUsdCollection.update({ where: { id }, data: { failureReason: reason } });
-    throw new Error(reason);
-  }
-  return "Paga accepted the NGN top-up.";
+// Old jobs may contain amounts derived from unsigned callbacks. Close them without sending a top-up.
+registerOutboxHandler(OUTBOX_TYPES.pagaUsdTopUp, async () => {
+  throw new OutboxSkip("USD wallet funding is paused. Finance must reconcile this collection with Paga.");
 });
 
 /**

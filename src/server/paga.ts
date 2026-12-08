@@ -308,46 +308,7 @@ export async function getPagaBankTransferStatus(referenceNumber: string) {
   });
 }
 
-/** Paga USD collection receives the amount in NGN and returns USD rail instructions; settlement remains NGN. */
-export async function createPagaUsdCollection(input: {
-  referenceNumber: string;
-  amountNgn: string;
-  payerName: string;
-  payerPhoneNumber: string;
-  payerEmail?: string;
-  payeeName: string;
-  callbackUrl: string;
-}) {
-  const config = getPagaConfiguration();
-  const reference = requiredText(input.referenceNumber, "referenceNumber");
-  const amount = Number(requiredText(input.amountNgn, "amountNgn"));
-  if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("amountNgn must be a positive whole-naira amount.");
-  const phone = requiredText(input.payerPhoneNumber, "payerPhoneNumber");
-  const email = input.payerEmail ?? "";
-  const expiryDateTimeUTC = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 19);
-  const body = {
-    referenceNumber: reference,
-    amount,
-    currency: "NGN",
-    payer: { name: requiredText(input.payerName, "payerName"), phoneNumber: phone, currency: "USD", ...(email ? { email } : {}) },
-    payee: { name: requiredText(input.payeeName, "payeeName") },
-    expiryDateTimeUTC,
-    payerCollectionFeeShare: 1,
-    recipientCollectionFeeShare: 0,
-    isAllowPartialPayments: false,
-    isAllowOverPayments: true,
-    callBackUrl: requiredText(input.callbackUrl, "callbackUrl"),
-    paymentMethods: ["BANK_TRANSFER"],
-  };
-  return pagaRequest<PagaJson>({
-    url: `${config.usdCollectBaseUrl}/paymentRequest`,
-    method: "POST",
-    headers: collectBasic(config, [reference, amount, "NGN", phone, email]),
-    body,
-  });
-}
-
-/** Verify an unsigned USD collection webhook against Paga's authenticated status API. */
+/** Look up a historical USD collection. The response does not establish its settled NGN amount. */
 export async function getPagaUsdCollectionStatus(referenceNumber: string) {
   const config = getPagaConfiguration();
   const reference = requiredText(referenceNumber, "referenceNumber");

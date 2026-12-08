@@ -90,7 +90,7 @@ Page visits on `kintovo.vercel.app` (and any other host) are then redirected to 
 ## 7. Move integrations, then (optionally) retire the old address
 
 1. **UptimeRobot:** change the monitors to `https://kintovo.xyz/api/health` and `https://kintovo.xyz/api/health/jobs`.
-2. **Paga:** update `PAGA_ACCOUNT_CALLBACK_URL`, `PAGA_USD_COLLECTION_CALLBACK_URL` and `PAGA_PAYOUT_CALLBACK_URL` to `https://kintovo.xyz/api/webhooks/paga/...`, and the callback settings in Paga's portal.
+2. **Paga:** update `PAGA_ACCOUNT_CALLBACK_URL` and `PAGA_PAYOUT_CALLBACK_URL` to `https://kintovo.xyz/api/webhooks/paga/...`, and the callback settings in Paga's portal.
 3. **Campaign attribution:** update partners using `/api/webhooks/attribution`.
 4. **Sentry:** add `kintovo.xyz` to allowed domains, if you restricted them.
 5. **Google:** after a week with no sign-ins on the old address, remove the `kintovo.vercel.app` redirect URI.
