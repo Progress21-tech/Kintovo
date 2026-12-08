@@ -17,6 +17,6 @@ export function ProjectRatings({ engagements, userId, isBusiness, businessName }
   return <section className="panel project-ratings-panel"><div className="panel-header"><div><h2>Project feedback</h2><span className="field-note">Both parties can leave one rating after an engagement is complete.</span></div></div><div className="panel-content"><div className="review-list">{completed.length ? completed.map((engagement) => {
     const existing = engagement.ratings.find((rating) => rating.reviewerId === userId);
     const label = isBusiness ? engagement.professional.user.name : businessName;
-    return <article className="rating-row" key={engagement.id}><strong>{isBusiness ? `Rate ${label}` : `Rate your experience with ${label}`}</strong>{existing ? <p className="field-note">Your rating: {existing.rating}/5 · submitted</p> : <RatingForm engagementId={engagement.id} revieweeLabel={label} />}</article>;
+    return <article className="rating-row" key={engagement.id}><strong>{isBusiness ? `Rate ${label}` : `Rate your experience with ${label}`}</strong>{existing ? <p className="form-success" role="status">Your recorded rating is {existing.rating}/5.</p> : <RatingForm engagementId={engagement.id} revieweeLabel={label} />}</article>;
   }) : <p className="field-note">Ratings appear after a project with a completed engagement is closed.</p>}</div></div></section>;
 }

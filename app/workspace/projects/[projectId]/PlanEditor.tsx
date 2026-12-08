@@ -14,19 +14,38 @@ function splitList(value: string) { return value.split(",").map((item) => item.t
 
 export function PlanEditor({ projectId, streams: initialStreams, editable = true }: { projectId: string; streams: EditableStream[]; editable?: boolean }) {
   const [state, action, pending] = useActionState(saveWorkstreamEdits, {});
-  const [streams, setStreams] = useState(initialStreams);
-  const planPayload = streams.map(({ id, name, description, capabilities, recommendedRoles, deliverables, dependencies, assumptions, rationale }) => ({
-    id, name, description, capabilities, recommendedRoles, deliverables, dependencies, assumptions, rationale,
+  const [streams, setStreams] = useState(() => initialStreams.map((stream, index) => ({
+    ...stream, key: stream.id ?? `initial-${index}`,
+    recommendedRoles: stream.recommendedRoles.join(", "), capabilities: stream.capabilities.join(", "),
+    deliverables: stream.deliverables.join("\n"), dependencies: stream.dependencies.join("\n"), assumptions: stream.assumptions.join("\n"),
+  })));
+  const [edited, setEdited] = useState(false);
+  // Preserve separators in the editor. Normalise lists only in the submitted payload.
+  const planPayload = streams.map((stream) => ({
+    id: stream.id, name: stream.name, description: stream.description, rationale: stream.rationale,
+    recommendedRoles: splitList(stream.recommendedRoles), capabilities: splitList(stream.capabilities),
+    deliverables: splitLines(stream.deliverables), dependencies: splitLines(stream.dependencies), assumptions: splitLines(stream.assumptions),
   }));
   type EditableField = "name" | "description" | "capabilities" | "recommendedRoles" | "deliverables" | "dependencies" | "assumptions";
   function update(index: number, field: EditableField, value: string) {
-    setStreams((current) => current.map((stream, i) => i === index ? {
-      ...stream,
-      [field]: field === "capabilities" || field === "recommendedRoles" ? splitList(value) : field === "deliverables" || field === "dependencies" || field === "assumptions" ? splitLines(value) : value,
-    } as EditableStream : stream));
+    setEdited(true);
+    setStreams((current) => current.map((stream, i) => i === index ? { ...stream, [field]: value } : stream));
+  }
+  function addStream() {
+    const key = crypto.randomUUID();
+    setStreams((current) => [...current, {
+      key, name: "", description: "", capabilities: "", recommendedRoles: "",
+      deliverables: "", dependencies: "", assumptions: "", rationale: "",
+    }]);
+    setEdited(true);
+  }
+  function removeStream(index: number) {
+    if (!window.confirm(`Remove ${streams[index].name || "this workstream"} from the draft plan?`)) return;
+    setStreams((current) => current.filter((_, i) => i !== index));
+    setEdited(true);
   }
   if (!editable) return <div className="panel-content">
-    {streams.length ? <div className="workstream-list">{streams.map((stream, index) => <article className="workstream workstream-readonly" key={stream.id ?? index}>
+    {initialStreams.length ? <div className="workstream-list">{initialStreams.map((stream, index) => <article className="workstream workstream-readonly" key={stream.id ?? index}>
       <span className="mini-label">Workstream {index + 1}</span>
       <h3>{stream.name}</h3>
       <p>{stream.description}</p>
@@ -37,24 +56,26 @@ export function PlanEditor({ projectId, streams: initialStreams, editable = true
     </article>)}</div> : <p className="field-note">No workstreams were recorded for this brief.</p>}
     <p className="field-note" style={{ marginTop: 12 }}>The scope is locked after submission. Ask Kintovo operations to reopen the brief if it needs corrections.</p>
   </div>;
-  return <form action={action} className="panel-content">
+  return <form action={action} onSubmit={() => setEdited(false)} className="panel-content">
     <input type="hidden" name="projectId" value={projectId} />
     <input type="hidden" name="plan" value={JSON.stringify(planPayload)} />
-    {streams.length ? <div className="workstream-list">{streams.map((stream, index) => <fieldset className="workstream workstream-editor" key={stream.id ?? `new-${index}`}>
+    {streams.length ? <div className="workstream-list">{streams.map((stream, index) => <fieldset className="workstream workstream-editor" key={stream.key} disabled={pending}>
       <legend>Workstream {index + 1}</legend>
-      <label>Name<input value={stream.name} onChange={(event) => update(index, "name", event.target.value)} required maxLength={120} disabled={!editable} /></label>
-      <label>Description<textarea value={stream.description} onChange={(event) => update(index, "description", event.target.value)} required maxLength={1000} disabled={!editable} /></label>
-      <label>Recommended roles<input value={stream.recommendedRoles.join(", ")} onChange={(event) => update(index, "recommendedRoles", event.target.value)} maxLength={800} disabled={!editable} /></label>
-      <label>Capabilities<input value={stream.capabilities.join(", ")} onChange={(event) => update(index, "capabilities", event.target.value)} maxLength={1000} disabled={!editable} /></label>
-      <label>Draft deliverables<textarea value={stream.deliverables.join("\n")} onChange={(event) => update(index, "deliverables", event.target.value)} maxLength={2000} disabled={!editable} /></label>
-      <label>Dependencies<textarea value={stream.dependencies.join("\n")} onChange={(event) => update(index, "dependencies", event.target.value)} maxLength={1200} disabled={!editable} /></label>
-      <label>Assumptions<textarea value={stream.assumptions.join("\n")} onChange={(event) => update(index, "assumptions", event.target.value)} maxLength={1200} disabled={!editable} /></label>
+      <label>Name<input value={stream.name} onChange={(event) => update(index, "name", event.target.value)} required minLength={2} maxLength={120} /></label>
+      <label>Description<textarea value={stream.description} onChange={(event) => update(index, "description", event.target.value)} required minLength={2} maxLength={1000} /></label>
+      <label>Recommended roles (comma separated)<input value={stream.recommendedRoles} onChange={(event) => update(index, "recommendedRoles", event.target.value)} maxLength={800} /></label>
+      <label>Capabilities (comma separated)<input value={stream.capabilities} onChange={(event) => update(index, "capabilities", event.target.value)} maxLength={1000} /></label>
+      <label>Draft deliverables (one per line)<textarea value={stream.deliverables} onChange={(event) => update(index, "deliverables", event.target.value)} maxLength={2000} /></label>
+      <label>Dependencies<textarea value={stream.dependencies} onChange={(event) => update(index, "dependencies", event.target.value)} maxLength={1200} /></label>
+      <label>Assumptions<textarea value={stream.assumptions} onChange={(event) => update(index, "assumptions", event.target.value)} maxLength={1200} /></label>
       {stream.rationale && <p className="field-note">Why suggested: {stream.rationale}</p>}
-      {editable && <button className="button button-secondary button-small" type="button" onClick={() => setStreams((current) => current.filter((_, i) => i !== index))}>Remove workstream</button>}
+      <button className="button button-secondary button-small" type="button" onClick={() => removeStream(index)}>Remove workstream</button>
     </fieldset>)}</div> : <p className="field-note">No workstreams yet. Add one based on the outcome you want.</p>}
-    {editable && <div className="form-actions"><button className="button button-secondary" type="button" onClick={() => setStreams((current) => [...current, { name: "", description: "", capabilities: [], recommendedRoles: [], deliverables: [], dependencies: [], assumptions: [], rationale: "" }])}>Add workstream</button><button className="button button-primary" disabled={pending}>{pending ? "Saving…" : "Save scope plan"}</button></div>}
+    <div className="form-actions">
+      <button className="button button-secondary" type="button" disabled={pending} onClick={addStream}>Add workstream</button>
+      <button className="button button-primary" disabled={pending}>{pending ? "Saving…" : "Save scope plan"}</button>
+    </div>
     {state.error && <p className="form-alert" role="alert" style={{ marginTop: 12 }}>{state.error}</p>}
-    {state.success && <p className="form-success" role="status" style={{ marginTop: 12 }}>{state.success}</p>}
-    {!editable && <p className="field-note">The scope is locked after submission. Ask Kintovo operations to reopen the brief if it needs corrections.</p>}
+    {!edited && !pending && state.success && <p className="form-success" role="status" style={{ marginTop: 12 }}>{state.success}</p>}
   </form>;
 }

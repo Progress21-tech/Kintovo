@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { actionError, issueMessage } from "@/server/action-feedback";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
@@ -35,6 +35,27 @@ export async function saveRateCeiling(formData: FormData) {
   ]);
   revalidatePath("/workspace/operations/settings");
   revalidatePath("/workspace/talent");
+}
+
+// Keep the original actions and their redirect/permission semantics for plain forms.
+export async function saveCeilingSetting(formData: FormData) {
+  try {
+    await saveRateCeiling(formData);
+    return { success: "Ceiling saved." };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: "Couldn’t save this ceiling. Check the value and try again." };
+  }
+}
+
+export async function saveFeatureSetting(formData: FormData) {
+  try {
+    await updatePlatformSetting(formData);
+    return { success: formData.get("enabled") === "true" ? "Feature enabled." : "Feature paused." };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: "Couldn’t update this feature. Try again." };
+  }
 }
 
 export async function reviewBrief(formData: FormData) {

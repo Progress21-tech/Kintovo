@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useDraftAction } from "@/components/useDraftAction";
+
 import { useState } from "react";
 import Link from "next/link";
 import { registerAccount } from "./actions";
@@ -8,10 +9,10 @@ import { signIn } from "next-auth/react";
 import { GoogleMark } from "@/components/GoogleMark";
 
 export function RegisterForm({ initialContext = "BUSINESS", googleConfigured = false }: { initialContext?: "BUSINESS" | "SPECIALIST" | "CREATOR"; googleConfigured?: boolean }) {
-  const [state, action, pending] = useActionState(registerAccount, {});
+  const { state, action, pending, onReset } = useDraftAction(registerAccount);
   const [context, setContext] = useState(initialContext);
   return (
-    <form action={action} className="form-stack">
+    <form action={action} onReset={onReset} className="form-stack">
       <label>Full name<input name="name" autoComplete="name" required minLength={2} /></label>
       <label>Email address<input name="email" type="email" autoComplete="email" required /></label>
       <label>Password <span className="field-note">At least 12 characters</span><input name="password" type="password" autoComplete="new-password" minLength={12} required /></label>

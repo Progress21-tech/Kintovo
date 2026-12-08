@@ -1,5 +1,6 @@
 "use client";
 
+import { SubmitButton } from "@/components/SubmitButton";
 import { useActionState, useState } from "react";
 import { FormStatus } from "@/components/FormStatus";
 import { FileInput } from "@/components/FileList";
@@ -11,7 +12,7 @@ export function TaskCreateForm({ projectId, contributors }: { projectId: string;
     <label>Task title<input name="title" minLength={3} maxLength={140} required /></label>
     <label>Description<textarea name="description" maxLength={2000} /></label>
     <div className="field-grid"><label>Assign to<select name="assigneeProfileId" defaultValue=""><option value="">Unassigned</option>{contributors.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><label>Priority<select name="priority" defaultValue="NORMAL"><option value="LOW">Low</option><option value="NORMAL">Normal</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></select></label><label>Due date<input type="date" name="dueAt" /></label></div>
-    <button className="button button-primary button-small">Create task</button>
+    <SubmitButton pendingLabel="Creating task…" className="button button-primary button-small">Create task</SubmitButton>
   </form>;
 }
 
@@ -51,7 +52,7 @@ export function MilestoneReviewForm({ milestoneId, criteria, revisionsLeft }: { 
     </div>}
     <label>{mode === "revise" ? "Requested changes" : mode === "dispute" ? "What is disputed" : "Review note"}<textarea name="note" minLength={8} maxLength={2000} required /></label>
     {mode === "revise" && <small className="field-note">Revisions must stay within the agreed scope. New scope needs a change request.</small>}
-    <button className={`button button-small ${mode === "approve" ? "button-primary" : "button-secondary"}`}>{mode === "approve" ? "Approve milestone" : mode === "revise" ? "Request revision" : "Open dispute"}</button>
+    <SubmitButton pendingLabel="Recording review…" className={`button button-small ${mode === "approve" ? "button-primary" : "button-secondary"}`}>{mode === "approve" ? "Approve milestone" : mode === "revise" ? "Request revision" : "Open dispute"}</SubmitButton>
   </form>;
 }
 

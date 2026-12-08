@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/SubmitButton";
 import { PageHeader } from "@/components/PageHeader";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
@@ -55,7 +56,7 @@ export default async function VerificationPage() {
   const features = sandboxFeatures(user);
   const header = <PageHeader eyebrow="Account" title="Financial verification" description="Needed only before you send or receive payments. Browsing, profiles and proposals never need it." action={features.any ? <span className="status-pill amber">Sandbox · test data only</span> : undefined} />;
   if (!features.any) {
-    return <main className="app-main">{header}<section className="panel empty-state"><div><span className="empty-icon">◉</span><h3>Not available yet</h3><p>Financial verification will open when payments launch. You don&apos;t need to do anything now.</p></div></section></main>;
+    return <main className="app-main">{header}<section className="panel empty-state"><div><span className="empty-icon">◉</span><h2>Not available yet</h2><p>Financial verification will open when payments launch. You don&apos;t need to do anything now.</p></div></section></main>;
   }
 
   const [kyc, profile, creator, adminOf, payoutAccounts] = await Promise.all([
@@ -86,10 +87,10 @@ export default async function VerificationPage() {
         {status === "VERIFIED" && <p>You&apos;re verified{kyc?.verifiedAt ? ` since ${kyc.verifiedAt.toLocaleDateString("en-NG")}` : ""}{kyc?.expiresAt ? `, until ${kyc.expiresAt.toLocaleDateString("en-NG")}` : ""}.</p>}
         {canSubmitId && <form action={submitIdentityAction} className="review-decision-form">
           <label>ID type<select name="idType" defaultValue="BVN"><option value="BVN">BVN (Bank Verification Number)</option><option value="NIN">NIN (National Identification Number)</option></select></label>
-          <label>Number<input name="idNumber" inputMode="numeric" pattern="\d{11}" maxLength={11} autoComplete="off" required placeholder="11 digits" /></label>
+          <label>BVN or NIN (11 digits)<input name="idNumber" inputMode="numeric" pattern="\d{11}" maxLength={11} autoComplete="off" required placeholder="11 digits" /></label>
           <SelfieCapture />
           <label className="legal-consent"><input type="checkbox" name="consent" required /><span>I agree that Kintovo sends this number and my selfie to its verification provider, Prembly, to confirm my identity and that the photo is of me. Kintovo doesn&apos;t store the number or the photo.</span></label>
-          <button className="button button-primary">Verify me</button>
+          <SubmitButton className="button button-primary" pendingLabel="Checking identity…">Verify me</SubmitButton>
         </form>}
         {(status === "REQUIRES_REVIEW" || status === "RESTRICTED") && <p className="field-note">Our team will review it. Check back here for the outcome.</p>}
         {status === "REJECTED" && <p className="field-note">Contact support from Settings if you think this is a mistake.</p>}
@@ -107,7 +108,7 @@ export default async function VerificationPage() {
           : <form action={registerPayoutAction} className="review-decision-form">
             <label>Bank<select name="bankCode" required defaultValue=""><option value="" disabled>Choose your bank</option>{banks.map((bank) => <option key={bank.code} value={bank.code}>{bank.name}</option>)}</select></label>
             <label>Account number<input name="accountNumber" inputMode="numeric" pattern="\d{10}" maxLength={10} autoComplete="off" required placeholder="10 digits (NUBAN)" /></label>
-            <button className="button button-primary">{payoutAccounts.length ? "Replace payout account" : "Add payout account"}</button>
+            <SubmitButton className="button button-primary" pendingLabel="Checking account…">{payoutAccounts.length ? "Replace payout account" : "Add payout account"}</SubmitButton>
             <span className="field-note">We confirm the account name with your bank. Kintovo keeps only the last four digits.</span>
           </form>}
       </div>
@@ -125,7 +126,7 @@ export default async function VerificationPage() {
             <input type="hidden" name="organisationId" value={organisation.id} />
             <label>Registration type<select name="companyType" defaultValue="RC"><option value="RC">Company (RC)</option><option value="BN">Business name (BN)</option><option value="IT">Incorporated trustees (IT)</option><option value="LP">Limited partnership (LP)</option><option value="LLP">Limited liability partnership (LLP)</option></select></label>
             <label>Registration number<input name="rcNumber" required maxLength={20} autoComplete="off" placeholder="For example 1234567" /></label>
-            <button className="button button-primary">Verify business</button>
+            <SubmitButton className="button button-primary" pendingLabel="Checking registration…">Verify business</SubmitButton>
           </form>}
           {kyb && kyb.checks.length > 0 && <ul className="review-history">{kyb.checks.map((check) => <li key={check.id}><div><strong>{check.checkType.replaceAll("_", " ")}</strong><small>{check.createdAt.toLocaleString("en-NG")}</small></div><span>{label(check.outcome)}</span></li>)}</ul>}
         </div>

@@ -1,3 +1,4 @@
+import { SubmitButton } from "@/components/SubmitButton";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FileList } from "@/components/FileList";
@@ -50,7 +51,7 @@ export default async function DisputesOperationsPage({ searchParams }: { searchP
           <label>Review note or outcome<textarea name="resolution" minLength={10} maxLength={2000} required /></label>
           <label className="checkbox-row"><input type="checkbox" name="assignToMe" defaultChecked={!item.assignedReviewer} /> Assign this dispute to me</label>
           <label className="checkbox-row"><input type="checkbox" name="confirm" value="yes" /> I confirm this outcome when resolving or closing (both parties are notified)</label>
-          <button className="button button-primary">Save dispute review</button>
+          <SubmitButton className="button button-primary" pendingLabel="Saving review…">Save dispute review</SubmitButton>
         </form>}
       </div></article>)}</section> : <section className="panel empty-state"><div><h2>{showClosed ? "No closed disputes" : "No active disputes"}</h2><p>Project dispute records will appear in this queue.</p></div></section>}
   </main>;
