@@ -35,6 +35,7 @@ Prepared 2 December 2026. Architecture, provider research, compliance due dilige
 | | [28-payout-review-and-production-sandbox-2026-12-06.md](28-payout-review-and-production-sandbox-2026-12-06.md) | Payout-account review screen (M16), and the founder-approved production sandbox for named testers only |
 | | [29-paga-removal-and-policy-update-2026-12-06.md](29-paga-removal-and-policy-update-2026-12-06.md) | Paga removed from the application (tables kept), Terms and Privacy rewritten (version 2026-12-06), form borders |
 | | [30-dr004-wallet-model-2026-12-07.md](30-dr004-wallet-model-2026-12-07.md) | DR-004: the Paga virtual-account wallet model restored (founder decision), its conditions, and what was built |
+| | [31-wallet-dashboards-2026-12-08.md](31-wallet-dashboards-2026-12-08.md) | Wallet pages for Specialists, Creators and businesses (balances, withdraw, add funds, activity), business withdrawals, and the admin payment-method switch |
 
 ## Key findings
 

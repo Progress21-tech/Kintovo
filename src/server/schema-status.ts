@@ -10,7 +10,7 @@ import { db } from "@/server/db";
  * that read new tables or columns fail with the generic error page. /api/health reports
  * `schema: "behind"` in that state so it can be detected before users find it.
  */
-export const EXPECTED_LATEST_MIGRATION = "20261206090000_stage5b_audit_fixes";
+export const EXPECTED_LATEST_MIGRATION = "20261208090000_business_wallet_withdrawals";
 
 export type SchemaStatus = "current" | "behind" | "failed_migration" | "unknown";
 
