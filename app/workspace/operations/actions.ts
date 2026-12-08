@@ -75,3 +75,26 @@ export async function reviewBrief(formData: FormData) {
   revalidatePath(`/workspace/projects/${project.id}`);
   redirect("/workspace/operations/briefs?reviewed=1");
 }
+
+/**
+ * How milestone payments work (DR-002 / DR-004): Paga wallets, Paystack direct payment, or off.
+ * In production this is allowed only with the testers-only production sandbox on, where the
+ * setting applies only to payments between named testers (inSandboxPaymentScope). Without it,
+ * the setting would apply to every real user, so it is refused here.
+ */
+export async function setPaymentModel(formData: FormData) {
+  const user = await requireUser();
+  if (user.platformRole !== "ADMIN") redirect("/workspace");
+  const parsed = z.object({ model: z.enum(["WALLET", "PAY_AFTER_APPROVAL", "OFF"]) }).safeParse({ model: formData.get("model") });
+  if (!parsed.success) return actionError("Choose a payment method.");
+  const { isProductionDeployment, productionSandboxEnabled } = await import("@/server/finance/escrow-provider");
+  if (isProductionDeployment() && !productionSandboxEnabled()) return actionError("In production, the payment method can only be changed while the testers-only sandbox is on (KINTOVO_PRODUCTION_SANDBOX=true). Otherwise it would apply to every real user.");
+  const before = await db.platformSetting.findUnique({ where: { key: "payment_model" } });
+  await db.$transaction(async (tx) => {
+    if (parsed.data.model === "OFF") await tx.platformSetting.deleteMany({ where: { key: "payment_model" } });
+    else await tx.platformSetting.upsert({ where: { key: "payment_model" }, create: { key: "payment_model", value: { model: parsed.data.model }, updatedById: user.id }, update: { value: { model: parsed.data.model }, updatedById: user.id } });
+    await tx.auditLog.create({ data: { actorId: user.id, action: "PAYMENT_MODEL_CHANGED", entityType: "PlatformSetting", entityId: "payment_model", metadata: { from: (before?.value as Record<string, unknown> | null)?.model ?? "OFF", to: parsed.data.model } } });
+  });
+  revalidatePath("/workspace/operations/settings");
+  revalidatePath("/workspace", "layout");
+}

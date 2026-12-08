@@ -10,6 +10,7 @@ import { db } from "@/server/db";
 import { createPagaUsdCollection, getPagaUsdCollectionStatus, topUpPagaSubsidiaryAccount } from "@/server/paga";
 import { ensurePagaOrganisationAccount } from "@/server/paga-accounts";
 import { reportError } from "@/server/ops";
+import { addSandboxFunds, linkWalletBank, refreshWalletBalance, requestWalletWithdrawal, walletBankOptions, type ActionResult } from "@/server/wallet-actions";
 
 const usdFundingSchema = z.object({
   amountNgn: z.coerce.number().int().min(1000).max(1_000_000_000),
@@ -95,7 +96,7 @@ export async function createUsdFundingRequest(_state: { error?: string; success?
   }
 }
 
-export async function retryPagaAccountProvisioning(_state: { error?: string; success?: string }, _formData: FormData): Promise<{ error?: string; success?: string }> {
+export async function openBusinessWallet(_state: { error?: string; success?: string }, _formData: FormData): Promise<{ error?: string; success?: string }> {
   const user = await requireUser();
   if (!(await walletFeatures(user))) return { error: "The wallet isn't switched on for this account." };
   const membership = await db.organisationMembership.findFirst({ where: { userId: user.id, role: { in: ["OWNER", "ADMIN"] } }, select: { organisationId: true } });
@@ -163,4 +164,60 @@ export async function verifyUsdFundingRequest(_state: { error?: string; success?
     await reportError("paga_usd_status_check_failed", error, { referenceNumber: payment.referenceNumber });
     return { error: "Could not check this funding request with Paga. Try again later." };
   }
+}
+
+// ---------------------------------------------------------------- Business wallet (DR-004)
+
+const WALLET_PATH = "/workspace/funding";
+
+/** The signed-in owner/admin's business, when the wallet is on for them. */
+async function businessWallet(): Promise<{ userId: string; organisationId: string } | { error: string }> {
+  const user = await requireUser();
+  if (!(await walletFeatures(user))) return { error: "The wallet isn't switched on for this account." };
+  const membership = await db.organisationMembership.findFirst({ where: { userId: user.id, role: { in: ["OWNER", "ADMIN"] } }, select: { organisationId: true }, orderBy: { createdAt: "asc" } });
+  if (!membership) return { error: "Only a business owner or admin can manage the business wallet." };
+  return { userId: user.id, organisationId: membership.organisationId };
+}
+
+export async function refreshBusinessBalance(_state: ActionResult, _formData: FormData): Promise<ActionResult> {
+  const who = await businessWallet();
+  if ("error" in who) return who;
+  const result = await refreshWalletBalance({ kind: "organisation", id: who.organisationId });
+  revalidatePath(WALLET_PATH);
+  return { error: result.error, success: result.success };
+}
+
+export async function businessBankOptions() {
+  const who = await businessWallet();
+  if ("error" in who) return who;
+  return walletBankOptions();
+}
+
+export async function linkBusinessBank(_state: ActionResult, formData: FormData): Promise<ActionResult> {
+  const who = await businessWallet();
+  if ("error" in who) return who;
+  const input = z.object({ bankPublicId: z.string().uuid("Choose a bank from the list."), accountNumber: z.string().trim().regex(/^\d{10}$/, "Enter the 10-digit account number.") }).safeParse(Object.fromEntries(formData.entries()));
+  if (!input.success) return { error: input.error.issues[0]?.message ?? "Check the bank details." };
+  const result = await linkWalletBank(who.userId, { kind: "organisation", id: who.organisationId }, input.data);
+  revalidatePath(WALLET_PATH);
+  return result;
+}
+
+export async function requestBusinessWithdrawal(_state: ActionResult, formData: FormData): Promise<ActionResult> {
+  const who = await businessWallet();
+  if ("error" in who) return who;
+  const amount = Number(String(formData.get("amount") ?? "").replaceAll(",", ""));
+  const result = await requestWalletWithdrawal(who.userId, { kind: "organisation", id: who.organisationId }, amount);
+  revalidatePath(WALLET_PATH);
+  revalidatePath("/workspace/operations/finance");
+  return result;
+}
+
+export async function addBusinessTestFunds(_state: ActionResult, formData: FormData): Promise<ActionResult> {
+  const who = await businessWallet();
+  if ("error" in who) return who;
+  const amount = Number(String(formData.get("amount") ?? "").replaceAll(",", ""));
+  const result = await addSandboxFunds(who.userId, who.organisationId, amount);
+  revalidatePath(WALLET_PATH);
+  return result;
 }

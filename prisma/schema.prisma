@@ -317,6 +317,8 @@ model Organisation {
   invitations OrganisationInvitation[]
   campaigns   Campaign[]
   pagaAccount PagaAccount? @relation("PagaOrganisationAccount")
+  withdrawalRequests WithdrawalRequest[] @relation("OrganisationWithdrawals")
+  pagaBankDestinations PagaBankDestination[] @relation("OrganisationBankDestinations")
   milestoneFundings MilestoneFunding[]
   financialVerifications FinancialVerification[]
 }
@@ -1010,6 +1012,9 @@ model WithdrawalRequest {
   reviewerId  String?
   reviewNote  String?
   pagaBankDestinationId String?
+  /// Set when a business withdraws from its own wallet (DR-004); userId is then the requester.
+  organisationId String?
+  organisation Organisation? @relation("OrganisationWithdrawals", fields: [organisationId], references: [id], onDelete: Cascade)
   user        User            @relation("WithdrawalOwner", fields: [userId], references: [id], onDelete: Cascade)
   reviewer    User?           @relation("WithdrawalReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
   pagaBankDestination PagaBankDestination? @relation(fields: [pagaBankDestinationId], references: [id], onDelete: SetNull)
@@ -1017,6 +1022,7 @@ model WithdrawalRequest {
   @@index([status, reviewAfter])
   @@index([userId, status, requestedAt])
   @@index([pagaBankDestinationId])
+  @@index([organisationId, status])
 }
 
 model PagaAccount {
@@ -1114,12 +1120,16 @@ model PagaBankDestination {
   accountHolderName     String
   validatedAt           DateTime
   isDefault             Boolean  @default(false)
+  /// Set for a business's bank account (DR-004); userId is then the person who added it.
+  organisationId        String?
+  organisation          Organisation? @relation("OrganisationBankDestinations", fields: [organisationId], references: [id], onDelete: Cascade)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
   user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   payouts               PagaPayout[]
   withdrawalRequests    WithdrawalRequest[]
   @@index([userId, isDefault])
+  @@index([organisationId, isDefault])
 }
 
 model PagaPayout {

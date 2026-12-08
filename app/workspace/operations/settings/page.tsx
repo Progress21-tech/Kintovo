@@ -2,6 +2,9 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
+import { setPaymentModel } from "../actions";
+import { isProductionDeployment, productionSandboxEnabled } from "@/server/finance/escrow-provider";
+import { sandboxTesterEmails } from "@/server/finance/sandbox";
 import { CeilingForm, FeatureForm } from "./SettingForms";
 
 const flags = [
@@ -13,10 +16,21 @@ const flags = [
 export default async function PlatformSettingsPage() {
   const user = await requireUser();
   if (user.platformRole !== "ADMIN") redirect("/workspace");
-  const [settings, ceilings] = await Promise.all([
+  const [settings, ceilings, paymentRow] = await Promise.all([
     db.platformSetting.findMany({ where: { key: { in: flags.map((item) => item.key) } } }),
     db.rateCeiling.findMany({ orderBy: [{ currency: "asc" }, { level: "asc" }] }),
+    db.platformSetting.findUnique({ where: { key: "payment_model" } }),
   ]);
+  const currentModel = String((paymentRow?.value as Record<string, unknown> | null)?.model ?? "OFF");
+  const production = isProductionDeployment();
+  const canChangeModel = !production || productionSandboxEnabled();
+  const env = process.env;
+  const ready = [
+    { label: "Paga (wallets)", ok: env.PAGA_ENABLE_SANDBOX === "true" && Boolean(env.PAGA_SANDBOX_SECRET_KEY) && Boolean(env.PAGA_BANK_ENCRYPTION_KEY) },
+    { label: "Paystack (direct payment)", ok: env.PAYSTACK_SANDBOX_ENABLED === "true" && Boolean(env.PAYSTACK_SECRET_KEY) },
+    { label: "Prembly (verification)", ok: env.PREMBLY_SANDBOX_ENABLED === "true" && Boolean(env.PREMBLY_SECRET_KEY) },
+    ...(production ? [{ label: `Testers-only sandbox (${sandboxTesterEmails().size} tester${sandboxTesterEmails().size === 1 ? "" : "s"})`, ok: productionSandboxEnabled() && sandboxTesterEmails().size > 0 }] : []),
+  ];
   const levels = ["LEVEL_1", "LEVEL_2", "LEVEL_3", "LEVEL_4"] as const;
   const currencies = ["NGN", "USD", "GBP", "EUR"] as const;
   return <main className="app-main">
@@ -46,6 +60,14 @@ export default async function PlatformSettingsPage() {
         </article>;
       })}</div>
     </section>
+    <section className="panel"><div className="panel-header"><div><h2>Payment method</h2><span className="field-note">How approved milestones are paid. Only one method is active at a time, so nothing is paid twice.{production ? " In production this applies only to payments between named test accounts." : ""}</span></div><span className="status-pill amber">Sandbox</span></div><div className="panel-content">
+      <ul className="review-history">{ready.map((item) => <li key={item.label}><div><strong>{item.label}</strong><small>{item.ok ? "Configured in this deployment" : "Not configured: add its settings in Vercel and redeploy"}</small></div><span className={`status-pill ${item.ok ? "green" : "amber"}`}>{item.ok ? "Ready" : "Not set up"}</span></li>)}</ul>
+      {canChangeModel ? <form action={setPaymentModel} className="review-decision-form"><label>Payment method<select name="model" defaultValue={currentModel}>
+        <option value="WALLET">Wallet (Paga): businesses fund a wallet; approved work is paid wallet to wallet</option>
+        <option value="PAY_AFTER_APPROVAL">Direct payment (Paystack): the business pays each approved milestone by card or transfer</option>
+        <option value="OFF">Off: no payments</option>
+      </select></label><button className="button button-primary">Save payment method</button></form> : <p className="form-alert">The payment method can only be changed while the testers-only sandbox is on (KINTOVO_PRODUCTION_SANDBOX=true).</p>}
+    </div></section>
     <p className="legal-note">Changes are audit-logged. Turning off a feature does not delete existing records. Campaign and payment settings do not enable live provider integrations.</p>
   </main>;
 }
