@@ -2,9 +2,8 @@
 
 import { requireUser } from "@/server/access";
 import { issueMessage } from "@/server/action-feedback";
-import { allowAiRequest } from "@/server/rate-limit";
 import { db } from "@/server/db";
-import { enhanceCreatorProfile, enhanceSpecialistProfile, isScopeAiConfigured } from "@/server/scope-service";
+import { enhanceCreatorProfile, enhanceSpecialistProfile } from "@/server/scope-service";
 import { z } from "zod";
 import { httpUrl } from "@/server/validation";
 
@@ -57,16 +56,16 @@ export async function suggestSpecialistProfile(rawInput: unknown) {
   ]);
   if (existingCreator && !existingSpecialist) return { error: "AI profile suggestions are available for specialist profiles." } as const;
   if (!existingSpecialist && businessMembership) return { error: "Business accounts cannot request specialist profile suggestions." } as const;
-  const { consent: _consent, ...draft } = parsed.data;
+  const { consent, ...draft } = parsed.data;
   if (!Object.values(draft).some((value) => value?.trim())) return { error: "Add a headline, description, categories, skills, or market experience first." } as const;
-  if (!isScopeAiConfigured()) return { error: "AI profile suggestions are not connected. The platform administrator needs to configure the AI provider." } as const;
-  if (!await allowAiRequest(user.id)) return { error: "You have reached the hourly limit for AI suggestions. Try again later." } as const;
-  const result = await enhanceSpecialistProfile(draft);
+  const result = await enhanceSpecialistProfile({ userId: user.id, email: user.email, consent }, draft);
   if ("error" in result) {
     const messages = {
+      access_denied: "AI writing suggestions are currently limited to eligible accounts.",
+      daily_limit: "AI is busy right now. You can still edit and save your profile.",
       not_configured: "AI profile suggestions are not configured. Ask the platform administrator to check the AI settings.",
       authentication_failed: "The AI provider rejected its API key. Ask the platform administrator to check AI_API_KEY in Vercel.",
-      rate_limited: "The AI provider's free-tier quota has been reached. Try again later.",
+      rate_limited: "AI is busy right now. You can still edit and save your profile.",
       invalid_request: "The AI provider rejected the request. Ask the platform administrator to check the model settings.",
       invalid_response: "The AI provider returned an unreadable profile suggestion. Try again.",
       provider_unavailable: "The AI provider is temporarily unavailable. Try again shortly.",
@@ -96,16 +95,16 @@ export async function suggestCreatorProfile(rawInput: unknown) {
   ]);
   if (existingSpecialist && !existingCreator) return { error: "AI profile suggestions are available for creator profiles." } as const;
   if (!existingCreator && businessMembership) return { error: "Business accounts cannot request creator profile suggestions." } as const;
-  const { consent: _consent, ...draft } = parsed.data;
+  const { consent, ...draft } = parsed.data;
   if (!Object.values(draft).some((value) => value?.trim())) return { error: "Add a creator description, content categories, or platforms first." } as const;
-  if (!isScopeAiConfigured()) return { error: "AI profile suggestions are not connected. The platform administrator needs to configure the AI provider." } as const;
-  if (!await allowAiRequest(user.id)) return { error: "You have reached the hourly limit for AI suggestions. Try again later." } as const;
-  const result = await enhanceCreatorProfile(draft);
+  const result = await enhanceCreatorProfile({ userId: user.id, email: user.email, consent }, draft);
   if ("error" in result) {
     const messages = {
+      access_denied: "AI writing suggestions are currently limited to eligible accounts.",
+      daily_limit: "AI is busy right now. You can still edit and save your profile.",
       not_configured: "AI profile suggestions are not configured. Ask the platform administrator to check the AI settings.",
       authentication_failed: "The AI provider rejected its API key. Ask the platform administrator to check AI_API_KEY in Vercel.",
-      rate_limited: "The AI provider's free-tier quota has been reached. Try again later.",
+      rate_limited: "AI is busy right now. You can still edit and save your profile.",
       invalid_request: "The AI provider rejected the request. Ask the platform administrator to check the model settings.",
       invalid_response: "The AI provider returned an unreadable profile suggestion. Try again.",
       provider_unavailable: "The AI provider is temporarily unavailable. Try again shortly.",

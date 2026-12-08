@@ -17,7 +17,7 @@ export type ProfileValues = {
   audienceSize?: number | null; audienceGeography?: string | null; portfolio?: string;
 };
 
-export function ProfileForm({ profile, context }: { profile: ProfileValues; context: "SPECIALIST" | "CREATOR" }) {
+export function ProfileForm({ profile, context, aiAvailable }: { profile: ProfileValues; context: "SPECIALIST" | "CREATOR"; aiAvailable: boolean }) {
   const { state, action, pending, onReset } = useDraftAction(saveProfile);
   const [suggesting, startSuggestion] = useTransition();
   const [aiConsent, setAiConsent] = useState(false);
@@ -96,9 +96,9 @@ export function ProfileForm({ profile, context }: { profile: ProfileValues; cont
           <label className="span-two">Evidence link or context<textarea name="audienceEvidence" defaultValue={profile.audienceEvidence ?? ""} placeholder="Optional link to platform insights or a short note. Do not add passwords or private account credentials." maxLength={1500} /></label>
         </div>
       </div>
-      <section className="profile-ai-coach" aria-labelledby="creator-profile-ai-title">
+      {aiAvailable && <section className="profile-ai-coach" aria-labelledby="creator-profile-ai-title">
         <div className="profile-ai-heading"><div><span className="welcome-label">Optional writing support</span><h3 id="creator-profile-ai-title">Improve your creator profile with AI</h3><p>Get clearer profile wording and practical feedback for campaign and UGC opportunities. You decide what to use.</p></div><span className="profile-ai-badge">AI assist</span></div>
-        <label className="profile-ai-consent"><input type="checkbox" checked={creatorAiConsent} onChange={(event) => setCreatorAiConsent(event.target.checked)} /><span>I agree to send my creator bio, content categories, and platforms to Kintovo’s configured AI provider for suggestions. Audience size, audience evidence, my name, and contact details are not sent.</span></label>
+        <label className="profile-ai-consent"><input type="checkbox" checked={creatorAiConsent} onChange={(event) => setCreatorAiConsent(event.target.checked)} /><span>I agree to send my creator bio, content categories, and platforms to Google Gemini for suggestions. Keep personal and confidential details out of the draft. Audience evidence and audience size fields are excluded.</span></label>
         <button className="button button-secondary button-small" type="button" onClick={requestCreatorSuggestions} disabled={suggesting}>{suggesting ? "Reviewing your draft…" : "Suggest profile improvements"}</button>
         {creatorAiError && <p className="form-alert profile-ai-alert" role="alert">{creatorAiError}</p>}
         {creatorSuggestion && <div className="profile-ai-results" aria-live="polite">
@@ -106,7 +106,7 @@ export function ProfileForm({ profile, context }: { profile: ProfileValues; cont
           <div className="profile-ai-draft"><div><div><strong>Suggested about text</strong><p>{creatorSuggestion.biography}</p></div><button className="text-link" type="button" onClick={() => { if (creatorBiographyRef.current) creatorBiographyRef.current.value = creatorSuggestion.biography; }}>Use about text</button></div></div>
           <p className="field-note">Review every suggestion for accuracy before saving. AI suggestions do not verify audience data, brand work, or creator experience.</p>
         </div>}
-      </section>
+      </section>}
     </> : <>
       <div className="form-section"><h2>Professional profile</h2><p>Describe your experience and the work you can take on. Your profile stays private until a reviewer records a verification decision.</p>
         <div className="field-grid">
@@ -128,9 +128,9 @@ export function ProfileForm({ profile, context }: { profile: ProfileValues; cont
           <p className="span-two field-note">Add portfolio items, files, and visibility in the Portfolio section below this form.</p>
         </div>
       </div>
-      <section className="profile-ai-coach" aria-labelledby="profile-ai-title">
+      {aiAvailable && <section className="profile-ai-coach" aria-labelledby="profile-ai-title">
         <div className="profile-ai-heading"><div><span className="welcome-label">Optional writing support</span><h3 id="profile-ai-title">Improve your specialist profile with AI</h3><p>Get a clearer headline and bio, plus focused feedback. You decide what to use.</p></div><span className="profile-ai-badge">AI assist</span></div>
-        <label className="profile-ai-consent"><input type="checkbox" checked={aiConsent} onChange={(event) => setAiConsent(event.target.checked)} /><span>I agree to send my headline, bio, professional categories, skills, and market experience to Kintovo’s configured AI provider for suggestions. My name, contact details, rate, availability, and portfolio are not sent.</span></label>
+        <label className="profile-ai-consent"><input type="checkbox" checked={aiConsent} onChange={(event) => setAiConsent(event.target.checked)} /><span>I agree to send my headline, bio, professional categories, skills, and market experience to Google Gemini for suggestions. Keep personal and confidential details out of the draft. Rate, availability, and portfolio fields are excluded.</span></label>
         <button className="button button-secondary button-small" type="button" onClick={requestSuggestions} disabled={suggesting}>{suggesting ? "Reviewing your draft…" : "Suggest profile improvements"}</button>
         {aiError && <p className="form-alert profile-ai-alert" role="alert">{aiError}</p>}
         {suggestion && <div className="profile-ai-results" aria-live="polite">
@@ -139,7 +139,7 @@ export function ProfileForm({ profile, context }: { profile: ProfileValues; cont
             <div><div><strong>Suggested about text</strong><p>{suggestion.biography}</p></div><button className="text-link" type="button" onClick={() => { if (biographyRef.current) biographyRef.current.value = suggestion.biography; }}>Use about text</button></div></div>
           <p className="field-note">Review every suggestion for accuracy before saving. AI suggestions do not verify credentials or work history.</p>
         </div>}
-      </section>
+      </section>}
     </>}
     <FormStatus error={state.error} success={state.success} />
     <div className="form-actions form-actions-split"><button className="button button-secondary" name="intent" value="SAVE" disabled={pending}>{pending ? "Saving…" : "Save private draft"}</button><button className="button button-primary" name="intent" value="SUBMIT" disabled={pending}>{pending ? "Saving…" : "Submit for human review"}</button></div>

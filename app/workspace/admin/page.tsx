@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
 import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
+import { aiDailyLimits, aiDayStart } from "@/server/ai-usage";
 
 function daysAgo(days: number) { return new Date(Date.now() - days * 24 * 60 * 60 * 1000); }
 
@@ -10,7 +11,7 @@ export default async function AdminPage() {
   const user = await requireUser();
   if (user.platformRole !== "ADMIN") redirect("/workspace");
   const activeSince = daysAgo(30);
-  const [accounts, activeUsers, businesses, submittedSpecialists, approvedSpecialists, submittedCreators, approvedCreators, approvedBusinesses, pendingBusinessGoals, openReviews, openDisputes, paymentExceptions, recentAudit, recentUsers, roleCounts, paymentTotals, ratingStats, campaignRatingStats, pendingWithdrawals] = await Promise.all([
+  const [accounts, activeUsers, businesses, submittedSpecialists, approvedSpecialists, submittedCreators, approvedCreators, approvedBusinesses, pendingBusinessGoals, openReviews, openDisputes, paymentExceptions, recentAudit, recentUsers, roleCounts, paymentTotals, ratingStats, campaignRatingStats, pendingWithdrawals, aiUsage] = await Promise.all([
     db.user.count(),
     db.user.count({ where: { lastActiveAt: { gte: activeSince }, disabledAt: null, bannedAt: null } }),
     db.organisation.count(),
@@ -30,7 +31,14 @@ export default async function AdminPage() {
     db.engagementRating.aggregate({ _avg: { rating: true }, _count: { _all: true } }),
     db.campaignRating.aggregate({ _avg: { rating: true }, _count: { _all: true } }),
     db.withdrawalRequest.count({ where: { status: "PENDING_REVIEW" } }),
+    db.aiRequest.groupBy({
+      by: ["feature", "model", "status"], where: { createdAt: { gte: aiDayStart() } },
+      _count: { _all: true }, _sum: { promptTokens: true, completionTokens: true }, _avg: { latencyMs: true },
+      orderBy: [{ feature: "asc" }, { model: "asc" }, { status: "asc" }],
+    }),
   ]);
+  const limits = aiDailyLimits();
+  const usedAttempts = aiUsage.reduce((sum, row) => sum + row._count._all, 0);
   const roleTotals = Object.fromEntries(roleCounts.map((item) => [item.platformRole, item._count._all]));
   const paidTotals = paymentTotals.map((item) => `${item.currency} ${(item._sum.amount ?? 0).toLocaleString("en-NG")} ${item.status === "SIMULATED_PAID" ? "simulated" : "provider-confirmed"}`);
   const ratingCount = ratingStats._count._all + campaignRatingStats._count._all;
@@ -75,6 +83,20 @@ export default async function AdminPage() {
       </ul><p className="legal-note">Organisation OWNER, ADMIN, PROJECT_MANAGER, and MEMBER roles govern a single business workspace. They do not grant platform operations, finance, or admin access.</p></div></section>
       <section className="panel"><div className="panel-header"><h2>Recently registered accounts</h2><Link className="text-link" href="/workspace/admin/users">Manage accounts</Link></div><div className="panel-content"><ul className="review-history">{recentUsers.map((item) => <li key={item.id}><div><strong>{item.name}</strong><small>{item.email} · {item.platformRole} · joined {item.createdAt.toLocaleDateString("en-NG")} · active {item.lastActiveAt?.toLocaleDateString("en-NG") ?? "not yet"}</small></div><span>{item.bannedAt ? "Banned" : item.disabledAt ? "Suspended" : "Enabled"}</span></li>)}</ul>{!recentUsers.length && <p className="field-note">No accounts have been registered yet.</p>}</div></section>
     </div>
+    <section className="panel" aria-labelledby="ai-usage-title">
+      <div className="panel-header"><h2 id="ai-usage-title">Gemini usage today</h2></div>
+      <div className="panel-content">
+        <p className="field-note">{usedAttempts} of {limits.platform} platform model attempts used today (UTC). Limit per user: {limits.perUser}.</p>
+        {aiUsage.length ? <div className="table-scroll"><table>
+          <thead><tr><th scope="col">Feature</th><th scope="col">Model</th><th scope="col">Status</th><th scope="col">Attempts</th><th scope="col">Input tokens</th><th scope="col">Output tokens</th><th scope="col">Avg. latency (ms)</th></tr></thead>
+          <tbody>{aiUsage.map(row => <tr key={`${row.feature}:${row.model}:${row.status}`}>
+            <td>{row.feature.replaceAll("_", " ").toLowerCase()}</td><td>{row.model}</td><td>{row.status.replaceAll("_", " ").toLowerCase()}</td>
+            <td>{row._count._all}</td><td>{row._sum.promptTokens ?? "—"}</td><td>{row._sum.completionTokens ?? "—"}</td>
+            <td>{row._avg.latencyMs === null ? "—" : Math.round(row._avg.latencyMs)}</td>
+          </tr>)}</tbody>
+        </table></div> : <p className="field-note">No model attempts today.</p>}
+      </div>
+    </section>
     <p className="legal-note">Paga Live processing, escrow or conditional custody, private file storage, identity verification, and provider-verified campaign attribution are not available. Paga Sandbox workflows use test funds only and require verified deployment configuration.</p>
   </main>;
 }
