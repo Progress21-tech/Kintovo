@@ -71,10 +71,17 @@ async function handleOperationNotification(body: Record<string, unknown>) {
   if (!ledgerAmountMinor) return NextResponse.json({ status: "INVALID_AMOUNT" }, { status: 400 });
 
   try {
+    if (event === "SUBSIDIARY_ACCOUNT_TOP_UP_COMPLETE") {
+      // A historical USD top-up may already have reached Paga. Finance reconciles it without
+      // automatically crediting the local balance or altering the collection's evidence.
+      const usdCollection = await db.pagaUsdCollection.findUnique({
+        where: { topUpReference: body.externalReferenceNumber as string },
+        select: { accountId: true },
+      });
+      if (usdCollection && usdCollection.accountId !== account.id) return NextResponse.json({ status: "ACCOUNT_MISMATCH" }, { status: 409 });
+      if (usdCollection) return NextResponse.json({ status: "SUCCESS" });
+    }
     await db.$transaction(async (tx) => {
-      const usdCollection = event === "SUBSIDIARY_ACCOUNT_TOP_UP_COMPLETE"
-        ? await tx.pagaUsdCollection.findUnique({ where: { topUpReference: body.externalReferenceNumber as string }, select: { id: true, status: true, failureReason: true } })
-        : null;
       if (reimbursement && !reimbursement.reimbursedAt) {
         const requestChanged = await tx.withdrawalRequest.updateMany({ where: { id: reimbursement.withdrawalRequestId, status: "PROCESSING" }, data: { status: "PAYOUT_FAILED", reviewedAt: new Date(), reviewNote: "Paga confirmed the bank transfer reversal and the reimbursement is credited back to the Paga account." } });
         if (requestChanged.count !== 1) throw new Error("Withdrawal state changed before reimbursement confirmation.");
@@ -84,7 +91,7 @@ async function handleOperationNotification(body: Record<string, unknown>) {
           accountId: account.id,
           reference: body.externalReferenceNumber as string,
           direction: expectedType,
-          kind: reimbursement ? "REVERSAL" : usdCollection ? "USD_COLLECTION_CREDIT" : event === "SUBSIDIARY_ACCOUNT_CHARGE_COMPLETE" ? "WITHDRAWAL_DEBIT" : "ADJUSTMENT",
+          kind: reimbursement ? "REVERSAL" : event === "SUBSIDIARY_ACCOUNT_CHARGE_COMPLETE" ? "WITHDRAWAL_DEBIT" : "ADJUSTMENT",
           amountMinor: ledgerAmountMinor,
           currency: "NGN",
           providerTransactionId: body.externalReferenceNumber as string,
@@ -101,7 +108,6 @@ async function handleOperationNotification(body: Record<string, unknown>) {
       });
       if (compensationTransfer) await tx.pagaAccount.update({ where: { id: compensationTransfer.destinationAccountId }, data: { lastBalanceMinor: null, lastBalanceSyncedAt: null } });
       if (payout) await tx.pagaPayout.update({ where: { id: payout.id }, data: { chargeCompletedAt: new Date(), failureReason: null } });
-      if (usdCollection) await tx.pagaUsdCollection.update({ where: { id: usdCollection.id }, data: { status: "COMPLETED", failureReason: usdCollection.failureReason } });
       if (reimbursement && !reimbursement.reimbursedAt) {
         await tx.pagaPayout.update({ where: { id: reimbursement.id }, data: { reimbursedAt: new Date(), failureReason: null } });
         await tx.notification.create({ data: { category: "PAYMENT", userId: reimbursement.withdrawalRequest.userId, title: "Withdrawal returned to your Paga account", body: "Paga confirmed the bank payout reversal and the NGN amount has been credited back to your Kintovo Paga account." } });

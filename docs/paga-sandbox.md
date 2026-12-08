@@ -14,7 +14,6 @@ PAGA_SANDBOX_SECRET_KEY=...
 PAGA_SANDBOX_HASH_KEY=...
 # After the custom-domain move (docs/custom-domain-setup.md §7), use https://kintovo.xyz/... instead.
 PAGA_ACCOUNT_CALLBACK_URL=https://kintovo.vercel.app/api/webhooks/paga/accounts
-PAGA_USD_COLLECTION_CALLBACK_URL=https://kintovo.vercel.app/api/webhooks/paga/usd
 PAGA_PAYOUT_CALLBACK_URL=https://kintovo.vercel.app/api/webhooks/paga/payouts
 PAGA_BANK_ENCRYPTION_KEY=...
 ```
@@ -51,11 +50,13 @@ Prisma CLI uses `DIRECT_URL`; ensure it targets the same database as the deploym
 
 Approved NGN project milestones and published creator campaign fees/bonuses are sent from the organisation's ledger-backed Paga account to the recipient's ledger-backed Paga account. Finance can retry an uncertain provider response with the same idempotent transfer reference. Both accounts must be active and the organisation account must hold enough NGN. EUR and GBP obligations cannot be paid through this Paga route.
 
-Business USD funding instructions are not themselves proof of payment. The business can query the authenticated Paga payment-status endpoint. Paga's paid status is `data.statusCode = 0`; Kintovo still waits for the callback conversion details before crediting the subsidiary account. If the reported NGN conversion differs from the requested amount, the wallet credit is capped at the lower amount and the difference is displayed for reconciliation.
+## USD wallet funding is paused
 
-## Current currency boundaries
+Paga's [authenticated USD status response](https://developer-docs.paga.com/reference/usd-bank-transfer-getusdpaymentstatus) documents an inner payment status and shows `requestAmount` and `totalPaymentAmount`. It does not establish the settled NGN amount or its destination. Kintovo accepts no new USD requests, displays no historical transfer instructions, and skips legacy USD top-up jobs. Historical status checks are read-only. The legacy callbacks acknowledge delivery without updating USD credits.
 
-Paga subsidiary accounts and bank payouts in this integration are NGN. Paga's separate USD collection flow generates USD bank-transfer instructions that settle as NGN. EUR and GBP funding or withdrawals are not offered by this integration; do not enable those currencies without another verified provider flow.
+Finance must reconcile open and previously credited USD requests against Paga's authenticated settlement records before making any balance correction. Check both the original collection reference and the top-up reference, including submissions that might have reached Paga before the pause. Do not resend an unresolved top-up or delete its records. Stop old deployments and in-flight workers before treating this pause as effective, and keep the Paga sandbox disabled if there are unresolved credits that may be spendable. Reopen USD funding only after Paga documents how to independently verify settled amount, currency, recipient and payment identity and sandbox tests cover that contract.
+
+Paga subsidiary accounts and bank payouts remain NGN. The pause applies to the separate USD collection flow.
 
 ## Payout failure and reversal recovery
 

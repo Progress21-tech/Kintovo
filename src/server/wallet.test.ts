@@ -90,6 +90,57 @@ describe("wallet summaries (database)", { skip: !enabled && "DATABASE_URL is not
     }
   });
 
+  test("paused USD funding leaves historical wallet credits and queued top-ups for Finance", async (t) => {
+    const { enqueue, processOutbox } = await import("./outbox");
+    const { pagaSha512 } = await import("./paga");
+    const { POST: usdNotification } = await import("@/app/api/webhooks/paga/usd/route");
+    const { POST: accountNotification } = await import("@/app/api/webhooks/paga/accounts/route");
+    const account = await db.pagaAccount.findUniqueOrThrow({ where: { id: orgAccount } });
+    const collection = await db.pagaUsdCollection.create({ data: {
+      accountId: account.id, referenceNumber: `${run}-usd`, topUpReference: `${run}-usd-credit`,
+      requestedNgnMinor: BigInt(100_000), status: "TOP_UP_PENDING", creditedAmountMinor: BigInt(100_000),
+    } });
+    const jobKey = `paga.usdTopUp:${collection.id}`;
+    const env = {
+      PAGA_ENVIRONMENT: "sandbox", PAGA_ENABLE_SANDBOX: "true",
+      PAGA_SANDBOX_PUBLIC_KEY: "fixture-public", PAGA_SANDBOX_SECRET_KEY: "fixture-secret",
+      PAGA_SANDBOX_HASH_KEY: "fixture-hash",
+    };
+    const original = new Map(Object.keys(env).map(key => [key, process.env[key]]));
+    t.after(async () => {
+      for (const [key, value] of original) {
+        if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      }
+      await db.outboxEvent.deleteMany({ where: { idempotencyKey: jobKey } });
+      await db.pagaUsdCollection.delete({ where: { id: collection.id } });
+    });
+    Object.assign(process.env, env);
+    const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("No provider calls expected"); });
+    await enqueue(db, { type: "paga.usdTopUp", idempotencyKey: jobKey, payload: { collectionId: collection.id } });
+
+    assert.equal((await usdNotification()).status, 200);
+    assert.deepEqual(await processOutbox({ onlyKey: jobKey }), { claimed: 1, done: 1, retry: 0, dead: 0 });
+    const job = await db.outboxEvent.findUniqueOrThrow({ where: { idempotencyKey: jobKey } });
+    assert.match(job.note ?? "", /Finance must reconcile/);
+
+    const time = new Date().toISOString();
+    const body = {
+      event: "SUBSIDIARY_ACCOUNT_TOP_UP_COMPLETE", statusCode: "0", transactionType: "CREDIT",
+      notificationId: `${run}-notice`, externalReferenceNumber: collection.topUpReference,
+      transactionDate: time, accountNumber: account.accountNumber, accountReference: account.accountReference,
+      amount: "1000.00",
+      hash: pagaSha512([collection.topUpReference, time, "1000.00", account.accountNumber], env.PAGA_SANDBOX_HASH_KEY),
+    };
+    for (let delivery = 0; delivery < 2; delivery += 1) {
+      const request = new Request("http://localhost/api/webhooks/paga/accounts", { method: "POST", body: JSON.stringify(body) });
+      assert.deepEqual(await (await accountNotification(request)).json(), { status: "SUCCESS" });
+    }
+    assert.deepEqual(await db.pagaUsdCollection.findUniqueOrThrow({ where: { id: collection.id } }), collection);
+    assert.equal(await db.pagaAccountLedgerEntry.count({ where: { accountId: account.id, reference: collection.topUpReference } }), 0);
+    assert.equal((await db.pagaAccount.findUniqueOrThrow({ where: { id: account.id } })).lastBalanceMinor, account.lastBalanceMinor);
+    assert.equal(fetch.mock.callCount(), 0);
+  });
+
   test("wallet set-up checklist: not verified, wallet open, bank linked", async () => {
     const { walletSetup } = await import("./wallet");
     assert.deepEqual(await walletSetup({ kind: "user", id: pro }), { verified: false, walletOpen: true, walletError: null, bankLinked: true });
