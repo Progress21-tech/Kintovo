@@ -1,0 +1,85 @@
+.planning-fields {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.planning-fields > button {
+  justify-self: start;
+}
+
+.planning-section + .planning-section {
+  border-top: 1px solid var(--border, #dce2ea);
+}
+
+.planning-section {
+  padding-block: 14px;
+  overflow-wrap: anywhere;
+}
+
+.planning-section h3,
+.planning-section ol,
+.planning-section ul {
+  margin-block: 0 12px;
+}
+
+.planning-item {
+  display: grid;
+  gap: 12px;
+  margin-block: 12px;
+  padding: clamp(10px, 2vw, 16px);
+  border: 1px solid var(--border, #dce2ea);
+  border-radius: 12px;
+}
+
+.planning-item .offer-heading,
+.planning-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.planning-item h4 {
+  margin: 0;
+}
+
+.planning-item label,
+.planning-fields > label {
+  display: grid;
+  gap: 4px;
+}
+
+.planning-fields .planning-check,
+.planning-references label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.planning-fields input[type="checkbox"] {
+  width: auto;
+  flex: 0 0 auto;
+}
+
+.planning-references {
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--border, #dce2ea);
+  border-radius: 6px;
+}
+
+.planning-versions {
+  display: grid;
+  gap: 14px;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.planning-versions small {
+  display: block;
+}

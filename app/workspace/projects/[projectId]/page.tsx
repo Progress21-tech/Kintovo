@@ -25,12 +25,13 @@ async function loadProject(projectId: string) {
   const project = await db.project.findUnique({ where: { id: projectId }, include: {
     _count: { select: { messages: { where: { taskId: null } } } },
     brief: true,
+    scopingSession: { select: { versions: { select: { source: true }, orderBy: { number: "desc" }, take: 1 } } },
     workstreams: { orderBy: { createdAt: "asc" } },
     organisation: { select: { name: true } },
     shortlists: { include: { professional: { include: { user: { select: { name: true } }, portfolio: { where: { isPublic: true }, take: 3 } } } }, orderBy: { createdAt: "desc" } },
     engagements: { include: { professional: { include: { user: { select: { name: true } } } }, proposals: { orderBy: { version: "desc" } }, agreements: { include: { terms: true }, orderBy: { version: "desc" } }, ratings: { select: { reviewerId: true, rating: true } } }, orderBy: { createdAt: "desc" } },
     tasks: { include: { assignee: { include: { user: { select: { id: true, name: true } } } }, comments: { include: { author: { select: { name: true } }, files: { where: { deletedAt: null }, select: { id: true, originalName: true, sizeBytes: true } } }, orderBy: { createdAt: "desc" }, take: COMMENT_LIMIT } }, orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }] },
-    milestones: { include: { assignedProfile: { include: { user: { select: { id: true, name: true } } } }, submissions: { include: { submittedBy: { select: { name: true } }, files: { where: { deletedAt: null }, select: { id: true, originalName: true, sizeBytes: true } } }, orderBy: { createdAt: "desc" }, take: 20 }, settlementProposals: { include: { proposedBy: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 20 }, events: { include: { actor: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 50 } }, orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }] },
+    milestones: { where: { plannedVersionId: null }, include: { assignedProfile: { include: { user: { select: { id: true, name: true } } } }, submissions: { include: { submittedBy: { select: { name: true } }, files: { where: { deletedAt: null }, select: { id: true, originalName: true, sizeBytes: true } } }, orderBy: { createdAt: "desc" }, take: 20 }, settlementProposals: { include: { proposedBy: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 20 }, events: { include: { actor: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 50 } }, orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }] },
     messages: { where: { taskId: null }, include: { author: { select: { id: true, name: true } }, files: { where: { deletedAt: null }, select: { id: true, originalName: true, sizeBytes: true } } }, orderBy: { createdAt: "desc" }, take: MESSAGE_LIMIT },
     changeRequests: { include: { createdBy: { select: { id: true, name: true } }, agreement: { select: { version: true } } }, orderBy: { createdAt: "desc" } },
     disputes: { include: { openedBy: { select: { id: true, name: true } }, assignedReviewer: { select: { name: true } }, notes: { where: { visibility: "PARTIES" }, include: { author: { select: { name: true } } }, orderBy: { createdAt: "asc" } }, files: { where: { deletedAt: null }, select: { id: true, originalName: true, sizeBytes: true } } }, orderBy: { createdAt: "desc" } },
@@ -54,6 +55,8 @@ export default async function ProjectBriefPage({ params, searchParams }: { param
   const project = await loadProject(projectId);
   if (!project?.brief) notFound();
   const canEdit = access.canManage && project.status === "DRAFT";
+  const planningVersion = project.scopingSession?.versions[0];
+  const canOpenPlanner = Boolean(access.membership && (canEdit || planningVersion));
   const canApprove = Boolean(access.membership && canApproveSpend(access.membership.role, access.membership.canApproveSpend));
   const engagements = access.membership ? project.engagements : project.engagements.filter((item) => item.professional.userId === user.id);
   const budget = project.brief.budgetMin !== null || project.brief.budgetMax !== null ? `${project.brief.currency} ${project.brief.budgetMin?.toLocaleString("en-NG") ?? "—"} – ${project.brief.budgetMax?.toLocaleString("en-NG") ?? "—"}` : "Not provided";
@@ -63,7 +66,7 @@ export default async function ProjectBriefPage({ params, searchParams }: { param
       {ai === "busy" ? AI_DAILY_LIMIT_MESSAGE : "Your brief was saved with a rules-based plan. AI suggestions were unavailable."}
     </p>}
     <nav className="project-sections" aria-label="Project sections">
-      <a href="#brief-workflow">Brief workflow</a><a href="#scope-plan">Workstreams</a>
+      <a href="#brief-workflow">Brief workflow</a><a href="#scope-plan">Workstreams</a>{canOpenPlanner && <Link href={`/workspace/projects/${project.id}/plan`}>Project plan</Link>}
       {access.membership && <a href="#project-team">Team</a>}
       <a href="#project-agreements">Proposals and agreements</a>
       {project.status === "ACTIVE" && <><a href="#delivery-title">Tasks</a><a href="#milestones">Milestones</a><a href="#messages">Messages</a></>}
@@ -73,8 +76,15 @@ export default async function ProjectBriefPage({ params, searchParams }: { param
     <div className="dashboard-grid project-workspace-grid">
       <div className="project-main-column">
         <section className="panel"><div className="panel-header"><h2>Business objective</h2><span className="mini-label">Saved brief</span></div><div className="panel-content"><p className="review-objective">{project.brief.objective}</p><div className="field-grid"><div><span className="mini-label">Target audience</span><p>{project.brief.targetAudience || "Not provided"}</p></div><div><span className="mini-label">Budget range</span><p>{budget}</p></div><div><span className="mini-label">Deadline</span><p>{project.brief.deadline?.toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" }) ?? "Not provided"}</p></div><div><span className="mini-label">Expected outcomes</span><p>{project.brief.expectedOutcomes || "Not provided"}</p></div></div></div></section>
-        <section id="scope-plan" className="panel scope-plan-panel" style={{ marginTop: 16 }}><div className="panel-header"><div><h2>Workstream recommendations</h2><div className={`scope-source-note${project.brief.scopeGeneratedBy === "AI_COMPATIBLE" ? " ai-generated" : " rules-generated"}`}><strong>{project.brief.scopeGeneratedBy === "AI_COMPATIBLE" ? "AI-generated draft" : "Rules-based draft"}</strong><span>{project.brief.scopeGeneratedBy === "AI_COMPATIBLE" ? `Generated by the configured AI provider · ${project.brief.scopePromptVersion}` : "Suggested from the goal using Kintovo’s local rules. You can edit these workstreams before submitting."}</span></div></div></div><PlanEditor projectId={project.id} streams={project.workstreams} editable={canEdit} />
-          {(project.brief.scopeQuestions.length > 0 || project.brief.scopeAssumptions.length > 0) && <div className="panel-content scope-notes">
+        <section id="scope-plan" className="panel scope-plan-panel" style={{ marginTop: 16 }}>
+          <div className="panel-header"><div><h2>{planningVersion?.source === "APPROVED" ? "Approved workstreams" : "Workstream recommendations"}</h2>
+            {planningVersion?.source !== "APPROVED" && <p className="field-note">{project.brief.scopeGeneratedBy === "AI_COMPATIBLE" ? "Initial AI recommendations" : "Initial rules-based recommendations"}</p>}
+          </div>{canOpenPlanner && <Link className="button button-secondary button-small" href={`/workspace/projects/${project.id}/plan`}>
+            {planningVersion ? "Open project plan" : "Clarify and plan"}
+          </Link>}</div>
+          <PlanEditor projectId={project.id} streams={project.workstreams} editable={canEdit && !planningVersion}
+            readOnlyNote={planningVersion?.source === "APPROVED" ? "These workstreams are from the approved project plan." : planningVersion ? "Open the project plan to review the latest planning version." : undefined} />
+          {!planningVersion && (project.brief.scopeQuestions.length > 0 || project.brief.scopeAssumptions.length > 0) && <div className="panel-content scope-notes">
             {project.brief.scopeQuestions.length > 0 && <div><h3>Questions to resolve</h3><ul>{project.brief.scopeQuestions.map((item) => <li key={item}>{item}</li>)}</ul></div>}
             {project.brief.scopeAssumptions.length > 0 && <div><h3>Planning assumptions</h3><ul>{project.brief.scopeAssumptions.map((item) => <li key={item}>{item}</li>)}</ul></div>}
           </div>}

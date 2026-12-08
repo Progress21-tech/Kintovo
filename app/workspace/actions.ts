@@ -7,7 +7,7 @@ import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { canManageProjects } from "@/server/permissions";
 import { saveProjectDraft } from "@/server/project-draft";
-import { brainstormScope as getScopeBrainstorm, scopePlanSchema, type ScopeInput } from "@/server/scope-service";
+import { type ScopeInput } from "@/server/scope-service";
 import { platformFlag } from "@/server/settings";
 
 const briefSchema = z.object({
@@ -29,32 +29,6 @@ const briefSchema = z.object({
   additionalInformation: z.string().trim().max(1500).optional(),
   path: z.enum(["TEAM", "INDIVIDUAL", "UNDECIDED"]),
   aiConsent: z.boolean().default(false),
-});
-
-const scopeChatMessagesSchema = z.array(z.object({
-  role: z.enum(["user", "assistant"]),
-  content: z.string().trim().min(1).max(1200),
-})).max(12);
-
-const brainstormRequestSchema = z.object({
-  consent: z.literal(true),
-  organisationId: z.string().min(1),
-  objective: z.string().trim().min(8).max(5000),
-  targetMarket: z.string().trim().min(2).max(100),
-  targetAudience: z.string().trim().max(600).optional(),
-  budgetMin: z.number().int().nonnegative().nullable(),
-  budgetMax: z.number().int().nonnegative().nullable(),
-  deadline: z.string().optional(),
-  currentPresence: z.string().trim().max(1000).optional(),
-  currentCapabilities: z.string().trim().max(1000).optional(),
-  previousAttempts: z.string().trim().max(1000).optional(),
-  expectedOutcomes: z.string().trim().max(1000).optional(),
-  constraints: z.string().trim().max(1500).optional(),
-  existingResources: z.string().trim().max(1000).optional(),
-  additionalInformation: z.string().trim().max(1500).optional(),
-  conversation: scopeChatMessagesSchema,
-  currentPlan: scopePlanSchema.nullable(),
-  message: z.string().trim().min(2).max(1200),
 });
 
 function parseAmount(value: string | undefined) {
@@ -85,8 +59,6 @@ export async function createProjectBrief(_state: { error?: string }, formData: F
   if (!membership) return { error: "You do not have access to that organisation." };
   if (!canManageProjects(membership.role)) return { error: "Your organisation role cannot create project briefs. Ask an owner, administrator, or project manager." };
 
-  const conversation = scopeChatMessagesSchema.safeParse(optionalAiContext(raw.scopeConversation));
-  const currentPlan = scopePlanSchema.safeParse(optionalAiContext(raw.scopeDraftPlan));
   const scopeInput: ScopeInput = {
     objective: parsed.data.objective, targetMarket: parsed.data.targetMarket, targetAudience: parsed.data.targetAudience, budgetMin: min, budgetMax: max, deadline,
     currentPresence: parsed.data.currentPresence, currentCapabilities: parsed.data.currentCapabilities,
@@ -112,56 +84,8 @@ export async function createProjectBrief(_state: { error?: string }, formData: F
       existingResources: parsed.data.existingResources || null,
       additionalInformation: parsed.data.additionalInformation || null,
     },
-  }, scopeInput, { userId: user.id, email: user.email, organisationId: membership.organisationId, consent: parsed.data.aiConsent }, conversation.data, currentPlan.data);
+  }, scopeInput, { userId: user.id, email: user.email, organisationId: membership.organisationId, consent: parsed.data.aiConsent });
   redirect(`/workspace/projects/${project.id}${project.fallback ? `?ai=${project.fallback}` : ""}`);
-}
-
-function optionalAiContext(value: unknown): unknown {
-  if (typeof value !== "string" || value.length > 30_000) return undefined;
-  try { return JSON.parse(value); } catch { return undefined; }
-}
-
-export async function brainstormScopePlan(rawInput: unknown) {
-  if (!await platformFlag("NEW_PROJECTS_ENABLED")) return { error: "New project submissions are temporarily paused." } as const;
-  const parsed = brainstormRequestSchema.safeParse(rawInput);
-  if (!parsed.success) return { error: issueMessage(parsed.error, "Check the goal details and confirm consent before brainstorming.") } as const;
-  const user = await requireUser();
-  const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: parsed.data.organisationId, userId: user.id } } });
-  if (!membership || !canManageProjects(membership.role)) return { error: "You do not have access to plan projects for that organisation." } as const;
-  const deadline = parsed.data.deadline ? new Date(`${parsed.data.deadline}T12:00:00.000Z`) : undefined;
-  if (deadline && Number.isNaN(deadline.getTime())) return { error: "Enter a valid deadline before brainstorming." } as const;
-  const input: ScopeInput = {
-    objective: parsed.data.objective,
-    targetMarket: parsed.data.targetMarket,
-    targetAudience: parsed.data.targetAudience,
-    budgetMin: parsed.data.budgetMin,
-    budgetMax: parsed.data.budgetMax,
-    deadline,
-    currentPresence: parsed.data.currentPresence,
-    currentCapabilities: parsed.data.currentCapabilities,
-    previousAttempts: parsed.data.previousAttempts,
-    expectedOutcomes: parsed.data.expectedOutcomes,
-    constraints: parsed.data.constraints,
-    existingResources: parsed.data.existingResources,
-    additionalInformation: parsed.data.additionalInformation,
-  };
-  const result = await getScopeBrainstorm({ userId: user.id, email: user.email, organisationId: membership.organisationId, consent: parsed.data.consent }, input, parsed.data.conversation, parsed.data.message, parsed.data.currentPlan ?? undefined);
-  if ("error" in result) {
-    const messages = {
-      access_denied: "AI planning is currently limited to eligible accounts.",
-      daily_limit: "AI is busy right now. Save the brief to get your rules-based plan.",
-      not_configured: "AI planning is not configured. Ask the platform administrator to check the AI settings.",
-      authentication_failed: "The AI provider rejected its API key. Ask the platform administrator to check AI_API_KEY in Vercel.",
-      rate_limited: "AI is busy right now. Save the brief to get your rules-based plan.",
-      invalid_request: "The AI provider rejected the model request. Ask the platform administrator to check the model and API endpoint settings.",
-      invalid_response: "The AI provider returned an unreadable plan. Try sending your message again.",
-      provider_unavailable: "The AI provider is temporarily unavailable. Try again shortly.",
-      timeout: "The AI provider took too long to respond. Try again with a shorter message.",
-      provider_failed: "The AI provider could not be reached. Try again shortly.",
-    };
-    return { error: messages[result.error] } as const;
-  }
-  return { result } as const;
 }
 
 export async function submitBriefForReview(formData: FormData) {
@@ -202,11 +126,12 @@ export async function saveWorkstreamEdits(_state: { error?: string; success?: st
   const user = await requireUser();
   const projectId = z.string().min(1).safeParse(formData.get("projectId"));
   if (!projectId.success) return { error: "This brief could not be found." };
-  const project = await db.project.findUnique({ where: { id: projectId.data }, include: { workstreams: true } });
+  const project = await db.project.findUnique({ where: { id: projectId.data }, include: { workstreams: true, scopingSession: { select: { projectId: true } } } });
   if (!project) return { error: "This brief could not be found." };
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: project.organisationId, userId: user.id } } });
   if (!membership || !canManageProjects(membership.role)) return { error: "Your organisation role cannot edit this project plan." };
   if (project.status !== "DRAFT") return { error: "This plan is locked after submission. Request a scope change during review." };
+  if (project.scopingSession) return { error: "Open the project plan to edit its current version." };
   const rawPlan = z.string().max(30000).safeParse(formData.get("plan"));
   if (!rawPlan.success) return { error: "The workstream plan is too large or missing." };
   let decodedPlan: unknown;

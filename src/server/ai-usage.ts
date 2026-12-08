@@ -16,7 +16,7 @@ export function aiDayStart(now = new Date()) {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
-export type AiFeature = "PROJECT_SCOPE" | "SCOPE_BRAINSTORM" | "SPECIALIST_PROFILE" | "CREATOR_PROFILE";
+export type AiFeature = "PROJECT_SCOPE" | "PROJECT_PLAN" | "PROJECT_PLAN_SECTION" | "SPECIALIST_PROFILE" | "CREATOR_PROFILE";
 
 /** Count reservations, including unfinished attempts. Never hold the lock during a provider call. */
 export async function reserveAiAttempt(input: { userId: string; organisationId?: string; feature: AiFeature; model: string; promptVersion: string }) {

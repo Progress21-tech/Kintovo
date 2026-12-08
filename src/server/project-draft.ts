@@ -1,13 +1,13 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/server/db";
-import { buildScopePlan, type ScopePlan } from "@/server/scoping";
-import { generateScopePlan, SCOPE_PROMPT_VERSION, type ScopeAiAccess, type ScopeChatMessage, type ScopeInput } from "@/server/scope-service";
+import { buildScopePlan } from "@/server/scoping";
+import { generateScopePlan, SCOPE_PROMPT_VERSION, type ScopeAiAccess, type ScopeInput } from "@/server/scope-service";
 
 type BriefInput = Omit<Prisma.ProjectBriefCreateWithoutProjectInput, "scopeQuestions" | "scopeAssumptions" | "scopeGeneratedBy" | "scopePromptVersion">;
 type DraftInput = Pick<Prisma.ProjectUncheckedCreateInput, "title" | "path" | "organisationId" | "createdById"> & { brief: BriefInput };
 
 /** The brief and its local plan are durable before any external request is made. */
-export async function saveProjectDraft(input: DraftInput, scopeInput: ScopeInput, access: ScopeAiAccess, conversation?: ScopeChatMessage[], currentPlan?: ScopePlan) {
+export async function saveProjectDraft(input: DraftInput, scopeInput: ScopeInput, access: ScopeAiAccess) {
   const { brief, ...projectData } = input;
   const rules = buildScopePlan(scopeInput);
   const project = await db.$transaction(async (tx) => {
@@ -25,7 +25,7 @@ export async function saveProjectDraft(input: DraftInput, scopeInput: ScopeInput
 
   if (!access.consent) return { id: project.id };
   try {
-    const result = await generateScopePlan(access, scopeInput, conversation, currentPlan);
+    const result = await generateScopePlan(access, scopeInput);
     if ("error" in result) return { id: project.id, fallback: result.error === "daily_limit" || result.error === "rate_limited" ? "busy" : "rules" };
     const { plan } = result;
     await db.$transaction(async (tx) => {

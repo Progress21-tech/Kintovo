@@ -49,7 +49,7 @@ export default function PrivacyPage() {
       <li><strong>Prembly</strong>: identity and business verification, live photo checks and screening.</li>
       <li><strong>Vercel</strong> (hosting) and <strong>Neon</strong> (database), which store and process data in the United States.</li>
       <li><strong>Sentry</strong> (error monitoring), our email delivery provider, <strong>Google</strong> if you choose to sign in with Google.</li>
-      <li><strong>Google Gemini</strong> (optional AI suggestions): when you consent, Kintovo sends selected brief or profile text to Gemini. Test access is limited to approved accounts until Kintovo verifies the billing and data terms for its Google Cloud project. Keep personal and confidential information out of AI requests. Kintovo records account and workspace identifiers, request metadata and token counts where provided. Usage records exclude prompts and responses.</li>
+      <li><strong>Google Gemini</strong> (optional AI suggestions): when you consent, Kintovo sends selected brief, clarification, project plan or profile text to Gemini. Test access is limited to approved accounts until Kintovo verifies the billing and data terms for its Google Cloud project. Keep personal and confidential information out of AI requests. Kintovo records account and workspace identifiers, request metadata and token counts where provided. Usage records exclude prompts and responses.</li>
     </ul>
     <p>Where information is processed outside Nigeria, we rely on the safeguards the Nigeria Data Protection Act allows, such as contractual protections with the provider.</p>
 
