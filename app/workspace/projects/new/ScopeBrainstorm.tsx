@@ -34,6 +34,7 @@ export function ScopeBrainstorm({ formRef, conversation, onConversationChange, p
     setPending(true);
     try {
       const response = await brainstormScopePlan({
+        consent: form.get("aiConsent") === "on",
         organisationId: String(form.get("organisationId") ?? ""),
         objective: String(form.get("objective") ?? ""),
         targetMarket: String(form.get("targetMarket") ?? ""),
