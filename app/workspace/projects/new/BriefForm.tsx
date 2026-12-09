@@ -4,9 +4,6 @@ import { useDraftAction } from "@/components/useDraftAction";
 
 import { useRef, useState } from "react";
 import { createProjectBrief } from "@/app/workspace/actions";
-import { ScopeBrainstorm } from "./ScopeBrainstorm";
-import type { ScopeChatMessage } from "@/server/scope-service";
-import type { ScopePlan } from "@/server/scoping";
 
 type OrganisationOption = { id: string; name: string };
 
@@ -14,8 +11,6 @@ export function BriefForm({ organisations, aiConfigured }: { organisations: Orga
   const { state, action, pending, onReset } = useDraftAction(createProjectBrief);
   const formRef = useRef<HTMLFormElement>(null);
   const [aiConsent, setAiConsent] = useState(false);
-  const [conversation, setConversation] = useState<ScopeChatMessage[]>([]);
-  const [scopeDraftPlan, setScopeDraftPlan] = useState<ScopePlan | null>(null);
   const [issues, setIssues] = useState<{ name: string; label: string; message: string }[]>([]);
   function updateIssues(form: HTMLFormElement) {
     const fields = Array.from(form.elements).filter((field): field is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
@@ -59,8 +54,7 @@ export function BriefForm({ organisations, aiConfigured }: { organisations: Orga
         <label className="span-two">Anything else to know?<textarea name="additionalInformation" placeholder="Optional context" maxLength={1500} /></label>
       </div>
     </div>
-    {aiConfigured ? <label className="scope-ai-consent"><input type="checkbox" name="aiConsent" checked={aiConsent} onChange={(event) => { setAiConsent(event.target.checked); if (!event.target.checked) { setConversation([]); setScopeDraftPlan(null); } }} /><span><strong>Use AI for workstream recommendations and brainstorming</strong><small>If selected, your goal, project details, and any brainstorming messages are sent to the configured AI provider. The Google Gemini free tier may use submitted content to improve Google products. Avoid confidential personal or business information. Leave unchecked for local rules-based suggestions.</small></span></label> : <div className="scope-ai-status" role="status"><strong>AI recommendations are not connected</strong><span>You can save this brief with rules-based suggestions and edit the workstreams before submitting.</span></div>}
-    {aiConsent && <><input type="hidden" name="scopeConversation" value={JSON.stringify(conversation)} /><input type="hidden" name="scopeDraftPlan" value={scopeDraftPlan ? JSON.stringify(scopeDraftPlan) : ""} /><ScopeBrainstorm formRef={formRef} conversation={conversation} onConversationChange={setConversation} plan={scopeDraftPlan} onPlanChange={setScopeDraftPlan} /></>}
+    {aiConfigured ? <label className="scope-ai-consent"><input type="checkbox" name="aiConsent" checked={aiConsent} onChange={(event) => setAiConsent(event.target.checked)} /><span><strong>Use AI for initial workstream recommendations</strong><small>If selected, eligible brief details are sent to Google Gemini. Keep confidential information out of AI requests. You can always save the brief with local rules-based suggestions.</small></span></label> : <div className="scope-ai-status" role="status"><strong>Rules-based recommendations</strong><span>You can save this brief with rules-based suggestions and edit the workstreams before submitting.</span></div>}
     {state.error && <p className="form-alert" role="alert">{state.error}</p>}
     <div className="form-actions"><button className="button button-primary" disabled={pending}>{pending ? "Saving brief…" : "Save draft and review plan"}</button></div>
   </form>;
