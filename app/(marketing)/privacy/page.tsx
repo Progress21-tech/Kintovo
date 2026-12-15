@@ -2,8 +2,8 @@ import { privacyVersion } from "@/server/policies";
 
 export default function PrivacyPage() {
   return <main className="wrap prose-page">
-    <span className="eyebrow">Version {privacyVersion}</span>
     <h1>Privacy Notice</h1>
+    <p className="document-version">Version {privacyVersion}</p>
     <p className="lead">This notice explains what personal information Kintovo uses, why, who it is shared with, how long it is kept and the rights you have. It is written to meet the Nigeria Data Protection Act 2023. Kintovo is the data controller for the information described here.</p>
 
     <nav className="policy-nav" aria-label="Common topics">

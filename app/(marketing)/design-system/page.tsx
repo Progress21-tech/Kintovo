@@ -4,17 +4,17 @@ import { ArrowRight, Bell, Briefcase, CheckCircle, MagnifyingGlass, Paperclip, S
 export const metadata: Metadata = { title: "Design system", robots: { index: false, follow: false } };
 
 const colours = [
-  { token: "--paper", hex: "#F7F5F0", role: "Page background" },
+  { token: "--paper", hex: "#F4F7F9", role: "Page background" },
   { token: "--surface", hex: "#FFFFFF", role: "Cards and panels" },
-  { token: "--ink", hex: "#202522", role: "Primary text; dark bands" },
-  { token: "--muted", hex: "#68716C", role: "Secondary text" },
-  { token: "--line", hex: "#E5E0D7", role: "Borders and dividers" },
-  { token: "--accent", hex: "#E45A3D", role: "Primary actions and key emphasis only" },
-  { token: "--accent-soft", hex: "#FBEAE4", role: "Accent tint, glows" },
+  { token: "--ink", hex: "#1B2832", role: "Primary text; dark bands" },
+  { token: "--muted", hex: "#52616C", role: "Secondary text" },
+  { token: "--line", hex: "#D7E0E7", role: "Borders and dividers" },
+  { token: "--accent", hex: "#A23625", role: "Primary actions and key emphasis only" },
+  { token: "--accent-soft", hex: "#F7EAE7", role: "Accent tint" },
   { token: "--teal", hex: "#2E786D", role: "Success and verified states" },
   { token: "--blue", hex: "#496F8A", role: "Information" },
-  { token: "--amber", hex: "#B77A32", role: "Attention; simulated data" },
-  { token: "--danger", hex: "#B7473B", role: "Errors and destructive actions" },
+  { token: "--amber", hex: "#80571E", role: "Attention; simulated data" },
+  { token: "--danger", hex: "#A23625", role: "Errors and destructive actions" },
 ];
 
 const type = [
@@ -26,7 +26,6 @@ const type = [
 
 export default function DesignSystemPage() {
   return <main className="wrap ds-page">
-    <span className="eyebrow">Design system</span>
     <h1>The parts Kintovo is built from</h1>
     <p className="lead">Every screen takes its colours, type, spacing and radius from here. Change them here first, in <code>app/globals.css</code>, and nowhere else.</p>
 

@@ -12,7 +12,7 @@ export default async function AcceptInvitationPage({ searchParams }: { searchPar
   const invitation = validToken ? await db.organisationInvitation.findUnique({ where: { token: createHash("sha256").update(token).digest("hex") }, include: { organisation: { select: { name: true } } } }) : null;
   const invitationIsValid = Boolean(invitation && !invitation.acceptedAt && invitation.expiresAt > new Date());
   return <main className="auth-page">
-    <aside className="auth-aside"><Brand href="/" inverse /><div><span className="auth-kicker">Organisation invitation</span><h1>Work together with clarity.</h1><p>Organisation access follows a specific role and may include separate spend approval.</p></div><span className="auth-aside-foot">Kintovo · Nigeria first</span></aside>
+    <aside className="auth-aside"><Brand href="/" inverse /><div><h1>Work together with clarity.</h1><p>Organisation access follows a specific role and may include separate spend approval.</p></div><span className="auth-aside-foot">Kintovo · Nigeria first</span></aside>
     <section className="auth-main"><div className="auth-card">
       {!invitationIsValid ? <><h2>Invitation unavailable</h2><p>This invitation may have expired or already been accepted. Ask an organisation owner to send another one.</p><Link className="button button-secondary" href="/workspace/organisations">Open organisations</Link></> : <>
         <h2>Join {invitation!.organisation.name}</h2>
