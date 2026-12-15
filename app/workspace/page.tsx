@@ -90,7 +90,6 @@ export default async function WorkspacePage() {
     {!hasBusiness && !hasProfessional && !hasCreator && <section className="panel empty-state dashboard-empty">
       <div>
         <span className="empty-icon"><Briefcase size={18} aria-hidden="true" /></span>
-        <p className="dashboard-empty-kicker">Set up your workspace</p>
         <h2>Start with a business workspace</h2>
         <p>Create an organisation to define your goals, plan workstreams, and assemble a project team.</p>
         <Link className="button button-primary" href="/workspace/organisations">Create organisation</Link>
@@ -100,7 +99,6 @@ export default async function WorkspacePage() {
     {!hasBusiness && (hasProfessional || hasCreator) && !specialist?.onboardingCompletedAt && !creator?.onboardingCompletedAt && <section className="panel empty-state dashboard-empty">
       <div>
         <span className="empty-icon"><Briefcase size={18} aria-hidden="true" /></span>
-        <p className="dashboard-empty-kicker">Your next step</p>
         <h2>{hasCreator && !hasProfessional ? "Build your creator presence" : "Build your professional presence"}</h2>
         <p>{hasCreator && !hasProfessional ? "Complete your creator profile to receive campaign invitations and keep your content work ready for review." : "Your account is ready. Finish a private profile and submit it when you are ready for human review."}</p>
         <div className="empty-actions">

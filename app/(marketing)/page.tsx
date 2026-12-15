@@ -12,12 +12,11 @@ const faqs = [
 
 export default function HomePage() {
   return <main className="home">
-    <section className="home-hero backdrop">
+    <section className="home-hero">
       <div className="wrap hero-layout">
       <div className="home-hero-inner">
-        <span className="eyebrow eyebrow-centred">Nigeria first · African talent · Global businesses</span>
-        <h1>Find the people.<br />Build the team.</h1>
-        <p className="home-hero-copy">Describe a business goal. Kintovo turns it into an editable plan, suggests reviewed specialists and creators, and keeps agreements and milestones in one place.</p>
+        <h1>Build a team for <span className="goal-annotation">your goal.</span></h1>
+        <p className="home-hero-copy">Describe a business goal. Kintovo turns it into an editable plan, suggests reviewed specialists and creators in Nigeria, and keeps agreements and milestones in one place.</p>
         <div className="home-hero-actions">
           <Link className="button button-primary button-icon" href="/register">Start with a business goal <ArrowRight className="icon-slide" size={16} aria-hidden="true" /></Link>
           <Link className="button button-secondary" href="/register?as=specialist">Join as a professional</Link>
@@ -25,21 +24,21 @@ export default function HomePage() {
       </div>
       <div className="hero-peek" aria-label="Example of an editable project plan">
         <div className="peek-frame">
-          <div className="peek-bar"><span className="peek-dot" /><span className="peek-dot" /><span className="peek-dot" /><span className="peek-crumb">Example project / Launch in Nigeria</span></div>
+          <div className="peek-bar"><span className="peek-crumb">Example project / Launch in Nigeria</span></div>
           <div className="peek-body">
             <div className="peek-plan">
               <div className="peek-head"><span className="mini-label">Draft plan</span><span className="mini-pill">Editable</span></div>
               <p className="peek-title">Launch a study app for Nigerian university students</p>
               {[
-                ["01", "Audience research", "Interviews and segment map"],
-                ["02", "Localised creative", "Messaging and five launch videos"],
-                ["03", "Creator distribution", "Three campus creators"],
-              ].map(([n, title, desc]) => <div className="peek-step" key={n}><span className="step-number">{n}</span><div><div className="step-title">{title}</div><div className="step-desc">{desc}</div></div></div>)}
+                ["Audience research", "Interviews and segment map"],
+                ["Localised creative", "Messaging and five launch videos"],
+                ["Creator distribution", "Three campus creators"],
+              ].map(([title, desc]) => <div className="peek-step" key={title}><div><div className="step-title">{title}</div><div className="step-desc">{desc}</div></div></div>)}
             </div>
             <div className="peek-team">
               <span className="mini-label">Suggested team</span>
               {[
-                ["AE", "Market researcher", "Skill overlap · Nigeria experience"],
+                ["AE", "Market researcher", "Research skills and Nigeria experience"],
                 ["KO", "Video editor", "Short-form samples reviewed"],
                 ["TB", "Campus creator", "Fixed fee + bonus"],
               ].map(([initials, role, why]) => <div className="peek-person" key={role}><span className="talent-avatar">{initials}</span><div><div className="step-title">{role}</div><div className="step-desc">{why}</div></div></div>)}
@@ -71,7 +70,7 @@ export default function HomePage() {
           <article className="bento-card bento-wide">
             <div className="bento-visual">
               <div className="mini-row"><span className="chip">Audience research</span><span className="chip">Localised creative</span><span className="chip chip-dashed">+ Add workstream</span></div>
-              <div className="mini-tag">Rules-based draft · review before submitting</div>
+              <div className="mini-tag">Review the draft before submitting</div>
             </div>
             <h3>Plan</h3><p>Describe the goal and get workstreams, roles, deliverables and open questions. Accept, edit or remove any of them.</p>
           </article>
@@ -80,7 +79,7 @@ export default function HomePage() {
             <h3>Match</h3><p>See why someone may fit, and what they have not confirmed. No single score.</p>
           </article>
           <article className="bento-card">
-            <div className="bento-visual"><div className="mini-versions"><span>v1 · ₦420,000</span><span>v2 · ₦380,000</span><span className="accepted">Accepted</span></div></div>
+            <div className="bento-visual"><div className="mini-versions"><span>Version 1: ₦420,000</span><span>Version 2: ₦380,000</span><span className="accepted">Accepted</span></div></div>
             <h3>Agree</h3><p>Offers and counteroffers keep their history. Accepted terms become a versioned agreement.</p>
           </article>
           <article className="bento-card">
@@ -100,8 +99,8 @@ export default function HomePage() {
         <h2>Hire one specialist,<br />or build a team.</h2>
       </div>
       <div className="path-grid">
-        <article className="path-card primary-path"><div className="path-card-top"><span className="status-pill coral">Team assembly</span></div><h3>Build a team around the goal</h3><p>Start with the outcome, review the suggested workstreams, and choose the mix of local expertise the work needs.</p></article>
-        <article className="path-card"><div className="path-card-top"><span className="status-pill">Individual</span></div><h3>Hire for a defined need</h3><p>Pick a role, browse reviewed profiles, compare evidence side by side, and agree scope and terms directly.</p></article>
+        <article className="path-card primary-path"><h3>Build a team around the goal</h3><p>Start with the outcome, review the suggested workstreams, and choose the mix of local expertise the work needs.</p></article>
+        <article className="path-card"><h3>Hire for a defined need</h3><p>Pick a role, browse reviewed profiles, compare evidence side by side, and agree scope and terms directly.</p></article>
       </div>
     </section>
 
@@ -110,9 +109,9 @@ export default function HomePage() {
         <h2>Built for both sides<br />of the work.</h2>
       </div>
       <div className="audience-grid">
-        <article id="businesses" className="audience-section"><span className="mini-label">Businesses</span><h3>Local execution, shaped around your objective</h3><p>For global and African businesses that want to understand, enter or grow in Nigeria without building a local team first.</p><Link className="text-link link-arrow" href="/register">Plan a project <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
-        <article id="professionals" className="audience-section"><span className="mini-label">Professionals</span><h3>Show your evidence, agree clear terms</h3><p>Present work samples and your own contribution, propose rates and deliverables, and keep every accepted version.</p><Link className="text-link link-arrow" href="/register?as=specialist">Create a professional account <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
-        <article id="creators" className="audience-section"><span className="mini-label">Creators</span><h3>Campaigns with the rules written down</h3><p>Fixed fee, fee plus bonus, or commission only. Usage rights, attribution and refunds are agreed before you publish.</p><Link className="text-link link-arrow" href="/register?as=creator">Create a creator account <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
+        <article id="businesses" className="audience-section"><h3>For businesses</h3><p>For global and African businesses that want to understand, enter or grow in Nigeria without building a local team first.</p><Link className="text-link link-arrow" href="/register">Plan a project <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
+        <article id="professionals" className="audience-section"><h3>For professionals</h3><p>Present work samples and your own contribution, propose rates and deliverables, and keep every accepted version.</p><Link className="text-link link-arrow" href="/register?as=specialist">Create a professional account <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
+        <article id="creators" className="audience-section"><h3>For creators</h3><p>Fixed fee, fee plus bonus, or commission only. Usage rights, attribution and refunds are agreed before you publish.</p><Link className="text-link link-arrow" href="/register?as=creator">Create a creator account <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
       </div>
     </section>
 
@@ -123,7 +122,7 @@ export default function HomePage() {
       <div className="faq-list">{faqs.map((item, index) => <details key={item.q} open={index === 0}><summary>{item.q}</summary><p>{item.a}</p></details>)}</div>
     </section>
 
-    <section className="home-cta backdrop">
+    <section className="home-cta">
       <div className="wrap home-cta-inner">
         <h2>Bring a goal.<br />Leave with a plan and a team.</h2>
         <Link className="button button-primary button-icon" href="/register">Start with a business goal <ArrowRight className="icon-slide" size={16} aria-hidden="true" /></Link>

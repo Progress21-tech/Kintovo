@@ -2,7 +2,6 @@ import Link from "next/link";
 
 export default function ContactPage() {
   return <main className="wrap prose-page">
-    <span className="eyebrow">Contact</span>
     <h1>How can we help?</h1>
     <h2>Plan a business project</h2>
     <p>Describe your goal, timing and budget in a project brief. Sign in to your business workspace to save it.</p>

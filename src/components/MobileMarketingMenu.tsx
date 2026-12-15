@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { MarketingSectionLinks } from "./MarketingSectionLinks";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { List } from "@phosphor-icons/react";
 
 export function MobileMarketingMenu({ links }: { links: { href: string; label: string }[] }) {
+  const pathname = usePathname();
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     function closeOutside(event: PointerEvent) {
@@ -21,8 +24,8 @@ export function MobileMarketingMenu({ links }: { links: { href: string; label: s
   }}>
     <summary aria-label="Main menu"><List size={20} aria-hidden="true" /></summary>
     <nav aria-label="Mobile navigation" onClick={() => { if (menu.current) menu.current.open = false; }}>
-      {links.map((link) => <Link key={link.href} href={link.href}>{link.label}</Link>)}
-      <Link href="/about">About</Link><Link href="/sign-in">Sign in</Link><Link href="/register">Start with a goal</Link>
+      <MarketingSectionLinks links={links} />
+      <Link href="/about" aria-current={pathname === "/about" ? "page" : undefined}>About</Link><Link href="/sign-in">Sign in</Link><Link href="/register">Start with a goal</Link>
     </nav>
   </details>;
 }

@@ -2,8 +2,8 @@ import { termsVersion } from "@/server/policies";
 
 export default function TermsPage() {
   return <main className="wrap prose-page">
-    <span className="eyebrow">Version {termsVersion}</span>
     <h1>Terms of Service</h1>
+    <p className="document-version">Version {termsVersion}</p>
     <p className="lead">These terms describe how the Kintovo service works and what you agree to when you create an account or use it. Please read them with the <a className="text-link" href="/privacy">Privacy Notice</a>.</p>
     <div className="legal-note">Kintovo is a marketplace that connects businesses with Specialists and Creators. It does not hold your money, it is not an escrow service, and it does not claim any regulatory licence or approval.</div>
 
