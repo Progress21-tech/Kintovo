@@ -743,8 +743,8 @@ p { text-wrap: pretty; }
   box-shadow: 10px 12px 0 var(--accent-soft);
 }
 .peek-header { display: flex; align-items: center; gap: 16px; padding: 24px; color: var(--surface); background: var(--ink); }
-.peek-header svg { flex: 0 0 auto; color: #f5a38f; }
-.peek-header p { margin: 0 0 4px; color: #e3d9d1; font-size: 13px; }
+.peek-header svg { flex: 0 0 auto; color: var(--accent-soft); }
+.peek-header p { margin: 0 0 4px; color: #b9c1bc; font-size: 13px; }
 .peek-header h2 { margin: 0; font-size: clamp(21px, 3vw, 29px); line-height: 1.15; letter-spacing: -.035em; }
 .peek-columns, .peek-match { display: grid; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr); gap: 14px; }
 .peek-columns { padding: 13px 18px 8px; color: var(--muted); font-size: 12px; }
