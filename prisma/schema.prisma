@@ -1845,3 +1845,21 @@ model ProviderCallLog {
   @@index([provider, createdAt])
   @@index([reference])
 }
+
+/// Usage of a single Gemini model attempt. Contains no prompt or response content.
+model AiRequest {
+  id               String   @id @default(cuid())
+  userId           String
+  organisationId   String?
+  feature          String
+  model            String
+  promptVersion    String
+  status           String   @default("STARTED")
+  latencyMs        Int?
+  promptTokens     Int?
+  completionTokens Int?
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
