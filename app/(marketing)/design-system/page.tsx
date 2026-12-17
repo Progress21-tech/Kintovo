@@ -4,17 +4,18 @@ import { ArrowRight, Bell, Briefcase, CheckCircle, MagnifyingGlass, Paperclip, S
 export const metadata: Metadata = { title: "Design system", robots: { index: false, follow: false } };
 
 const colours = [
-  { token: "--paper", hex: "#F4F7F9", role: "Page background" },
+  { token: "--paper", hex: "#F7F5F0", role: "Page background" },
   { token: "--surface", hex: "#FFFFFF", role: "Cards and panels" },
-  { token: "--ink", hex: "#1B2832", role: "Primary text; dark bands" },
-  { token: "--muted", hex: "#52616C", role: "Secondary text" },
-  { token: "--line", hex: "#D7E0E7", role: "Borders and dividers" },
-  { token: "--accent", hex: "#A23625", role: "Primary actions and key emphasis only" },
-  { token: "--accent-soft", hex: "#F7EAE7", role: "Accent tint" },
+  { token: "--ink", hex: "#202522", role: "Primary text; dark bands" },
+  { token: "--muted", hex: "#68716C", role: "Secondary text" },
+  { token: "--line", hex: "#E5E0D7", role: "Borders and dividers" },
+  { token: "--accent", hex: "#E45A3D", role: "Brand mark and illustration accents" },
+  { token: "--accent-soft", hex: "#FBEAE4", role: "Accent tint" },
   { token: "--teal", hex: "#2E786D", role: "Success and verified states" },
   { token: "--blue", hex: "#496F8A", role: "Information" },
   { token: "--amber", hex: "#80571E", role: "Attention; simulated data" },
-  { token: "--danger", hex: "#A23625", role: "Errors and destructive actions" },
+  { token: "--action", hex: "#B64029", role: "Primary actions and focus indicators" },
+  { token: "--danger", hex: "#B7473B", role: "Errors and destructive actions" },
 ];
 
 const type = [

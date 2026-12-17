@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, ArrowUpRight, ClipboardText, FilmSlate, MagnifyingGlass, Megaphone } from "@phosphor-icons/react/dist/ssr";
 
 const faqs = [
   { q: "Do I need to know which roles to hire?", a: "No. Describe the goal, audience, timing and budget. Kintovo drafts workstreams and roles you can edit, remove or replace before anyone is invited." },
@@ -9,6 +9,12 @@ const faqs = [
   { q: "What happens if delivery goes wrong?", a: "Revisions follow the agreed allowance, scope changes need both parties to accept, and disputes go to a named reviewer with the agreement version and evidence attached." },
   { q: "Where does Kintovo operate?", a: "Delivery starts in Nigeria. Businesses can be based anywhere. More markets come later, once the first one works well." },
 ];
+
+const exampleTeam = [
+  { icon: MagnifyingGlass, work: "Audience research", deliverable: "Interviews and audience map", initials: "AE", role: "Market researcher", evidence: "Nigeria market experience" },
+  { icon: FilmSlate, work: "Localised creative", deliverable: "Messaging and five videos", initials: "KO", role: "Video editor", evidence: "Short-form samples reviewed" },
+  { icon: Megaphone, work: "Creator distribution", deliverable: "Launch with three campus creators", initials: "TB", role: "Campus creator", evidence: "Fixed fee plus bonus" },
+] as const;
 
 export default function HomePage() {
   return <main className="home">
@@ -22,37 +28,38 @@ export default function HomePage() {
           <Link className="button button-secondary" href="/register?as=specialist">Join as a professional</Link>
         </div>
       </div>
-      <div className="hero-peek" aria-label="Example of an editable project plan">
-        <div className="peek-frame">
-          <div className="peek-bar"><span className="peek-crumb">Example project / Launch in Nigeria</span></div>
-          <div className="peek-body">
-            <div className="peek-plan">
-              <div className="peek-head"><span className="mini-label">Draft plan</span><span className="mini-pill">Editable</span></div>
-              <p className="peek-title">Launch a study app for Nigerian university students</p>
-              {[
-                ["Audience research", "Interviews and segment map"],
-                ["Localised creative", "Messaging and five launch videos"],
-                ["Creator distribution", "Three campus creators"],
-              ].map(([title, desc]) => <div className="peek-step" key={title}><div><div className="step-title">{title}</div><div className="step-desc">{desc}</div></div></div>)}
-            </div>
-            <div className="peek-team">
-              <span className="mini-label">Suggested team</span>
-              {[
-                ["AE", "Market researcher", "Research skills and Nigeria experience"],
-                ["KO", "Video editor", "Short-form samples reviewed"],
-                ["TB", "Campus creator", "Fixed fee + bonus"],
-              ].map(([initials, role, why]) => <div className="peek-person" key={role}><span className="talent-avatar">{initials}</span><div><div className="step-title">{role}</div><div className="step-desc">{why}</div></div></div>)}
-              <p className="peek-note">You approve every invitation.</p>
-            </div>
+      <figure className="hero-peek" aria-labelledby="example-project-title">
+        <figcaption className="peek-header">
+          <ClipboardText size={24} aria-hidden="true" />
+          <div>
+            <p>Example project plan</p>
+            <h2 id="example-project-title">Launch a study app in Nigeria</h2>
           </div>
-        </div>
-      </div>
+        </figcaption>
+        <div className="peek-columns" aria-hidden="true"><span>Workstream</span><span>Suggested team</span></div>
+        <ol className="peek-matches" aria-label="Workstreams and suggested team">
+          {exampleTeam.map(({ icon: Icon, work, deliverable, initials, role, evidence }) => (
+            <li className="peek-match" key={work}>
+              <div className="peek-work">
+                <span className="peek-work-icon"><Icon size={19} aria-hidden="true" /></span>
+                <div><strong>{work}</strong><small>{deliverable}</small></div>
+              </div>
+              <ArrowRight className="peek-match-arrow" size={17} aria-hidden="true" />
+              <div className="peek-person">
+                <span className="peek-initials" aria-hidden="true">{initials}</span>
+                <div><strong>{role}</strong><small>{evidence}</small></div>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <p className="peek-note">Edit the plan and approve every invitation.</p>
+      </figure>
       </div>
     </section>
 
     <section className="wrap home-section home-problem">
       <div className="home-heading">
-        <h2>Most teams know the goal.<br />Few know who to hire.</h2>
+        <h2>The hard part is turning a goal into work.</h2>
       </div>
       <div className="problem-grid">
         <article><h3>Job titles come first</h3><p>Hiring starts with roles you have to guess, before anyone has looked at the goal.</p></article>
@@ -124,7 +131,7 @@ export default function HomePage() {
 
     <section className="home-cta">
       <div className="wrap home-cta-inner">
-        <h2>Bring a goal.<br />Leave with a plan and a team.</h2>
+        <h2>What are you trying to get done?</h2>
         <Link className="button button-primary button-icon" href="/register">Start with a business goal <ArrowRight className="icon-slide" size={16} aria-hidden="true" /></Link>
       </div>
     </section>
