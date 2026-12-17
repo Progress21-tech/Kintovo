@@ -816,7 +816,35 @@ p { text-wrap: pretty; }
 .faq-list details[open] summary::after { content: "\2212"; }
 .faq-list details p { max-width: 640px; margin: -6px 0 20px; color: var(--muted); font-size: 14px; line-height: 1.65; }
 
-.home-cta { background: var(--accent-soft); padding-block: 104px 120px; }
+.home-cta {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  padding-block: 104px 120px;
+}
+.home-cta::before {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 35%, #000 30%, transparent 75%);
+  opacity: .55;
+  content: "";
+}
+.home-cta::after {
+  position: absolute;
+  z-index: -1;
+  bottom: -260px;
+  left: 50%;
+  width: min(1100px, 140%);
+  height: 520px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--accent-soft), transparent);
+  transform: translateX(-50%);
+  content: "";
+}
 .home-cta-inner { display: grid; justify-items: center; gap: 28px; text-align: center; }
 .home-cta h2 { margin: 0; font-size: clamp(30px, 4vw, 48px); font-weight: 400; letter-spacing: -.03em; line-height: 1.1; }
 
