@@ -132,7 +132,7 @@ export async function startMilestone(formData: FormData) {
   const user = await requireUser();
   const id = z.string().min(1).safeParse(formData.get("milestoneId"));
   if (!id.success) return actionError("This milestone could not be found. Refresh the page and try again.");
-  const milestone = await db.milestone.findUnique({ where: { id: id.data }, include: { project: { select: { id: true } }, assignedProfile: { select: { userId: true } } } });
+  const milestone = await db.milestone.findUnique({ where: { id: id.data, plannedVersionId: null }, include: { project: { select: { id: true } }, assignedProfile: { select: { userId: true } } } });
   if (!milestone || milestone.assignedProfile?.userId !== user.id || !canTransitionMilestone(milestone.status as MilestoneState, "IN_PROGRESS")) return actionError("Only the assigned professional can start this milestone, and only before work has begun.");
   // DR-002 decision 1: escrow-funded work starts only after the provider confirms the funds are secured.
   const funding = await db.milestoneFunding.findUnique({ where: { milestoneId: milestone.id }, select: { model: true, status: true } });
@@ -155,7 +155,7 @@ export async function submitMilestone(_state: FormState, formData: FormData): Pr
   const fields = Object.fromEntries([...formData.entries()].filter(([, value]) => typeof value === "string"));
   const input = z.object({ milestoneId: z.string().min(1), note: z.string().trim().min(8).max(2000), evidenceUrl: optionalHttpUrl().optional() }).safeParse(fields);
   if (!input.success) return { error: issueMessage(input.error, "Add a clear submission note.") };
-  const milestone = await db.milestone.findUnique({ where: { id: input.data.milestoneId }, include: { project: { select: { id: true } }, assignedProfile: { select: { userId: true } } } });
+  const milestone = await db.milestone.findUnique({ where: { id: input.data.milestoneId, plannedVersionId: null }, include: { project: { select: { id: true } }, assignedProfile: { select: { userId: true } } } });
   if (!milestone || milestone.assignedProfile?.userId !== user.id || !canTransitionMilestone(milestone.status as MilestoneState, "SUBMITTED")) return { error: "This milestone is not ready for your submission." };
   const uploadError = await precheckUpload(formData, user.id);
   if (uploadError) return { error: uploadError };
@@ -178,7 +178,7 @@ export async function reviewMilestone(formData: FormData) {
   const user = await requireUser();
   const input = z.object({ milestoneId: z.string().min(1), decision: z.enum(["APPROVED", "REVISION_REQUESTED", "DISPUTED"]), note: z.string().trim().min(8).max(2000), criterion: z.string().trim().max(500).optional(), revisionDueAt: z.string().optional() }).safeParse(Object.fromEntries(formData.entries()));
   if (!input.success) return actionError(issueMessage(input.error, "Choose a review decision and add a note."));
-  const milestone = await db.milestone.findUnique({ where: { id: input.data.milestoneId }, include: { project: { select: { id: true, organisationId: true } }, assignedProfile: { select: { userId: true } } } });
+  const milestone = await db.milestone.findUnique({ where: { id: input.data.milestoneId, plannedVersionId: null }, include: { project: { select: { id: true, organisationId: true } }, assignedProfile: { select: { userId: true } } } });
   if (!milestone) return actionError("This milestone could not be found. Refresh the page and try again.");
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: milestone.project.organisationId, userId: user.id } } });
   // Approving a milestone creates a payment obligation, so the reviewer needs spend authority,
@@ -229,7 +229,7 @@ export async function proposePartialSettlement(_state: FormState, formData: Form
   const user = await requireUser();
   const input = z.object({ milestoneId: z.string().min(1), amount: z.string().trim(), reason: z.string().trim().min(20).max(2000) }).safeParse(Object.fromEntries(formData.entries()));
   if (!input.success) return { error: issueMessage(input.error, "Explain the proposed settlement.") };
-  const milestone = await db.milestone.findUnique({ where: { id: input.data.milestoneId }, include: { project: { select: { id: true, organisationId: true, status: true } }, assignedProfile: { select: { userId: true } }, settlementProposals: { where: { status: "PENDING" }, select: { id: true } } } });
+  const milestone = await db.milestone.findUnique({ where: { id: input.data.milestoneId, plannedVersionId: null }, include: { project: { select: { id: true, organisationId: true, status: true } }, assignedProfile: { select: { userId: true } }, settlementProposals: { where: { status: "PENDING" }, select: { id: true } } } });
   if (!milestone || milestone.project.status !== "ACTIVE" || !milestone.assignedProfile) return { error: "This milestone cannot be settled." };
   const membership = await db.organisationMembership.findUnique({ where: { organisationId_userId: { organisationId: milestone.project.organisationId, userId: user.id } } });
   if (!membership || !canApproveSpend(membership.role, membership.canApproveSpend)) return { error: "Only a member with spend authority can propose a settlement." };
@@ -301,7 +301,7 @@ export async function openProjectDispute(_state: FormState, formData: FormData):
   if (!access.canView || access.project?.status !== "ACTIVE") return { error: "You do not have access to this active project." };
   const amount = input.data.amountAffected?.trim() ? Number(input.data.amountAffected) : null;
   if (amount !== null && (!Number.isSafeInteger(amount) || amount < 0)) return { error: "Enter a valid amount affected, or leave it blank." };
-  const milestoneRecord = input.data.milestoneId ? await db.milestone.findFirst({ where: { id: input.data.milestoneId, projectId: input.data.projectId }, select: { id: true, sourceAgreementId: true } }) : null;
+  const milestoneRecord = input.data.milestoneId ? await db.milestone.findFirst({ where: { id: input.data.milestoneId, projectId: input.data.projectId, plannedVersionId: null }, select: { id: true, sourceAgreementId: true } }) : null;
   if (input.data.milestoneId && !milestoneRecord) return { error: "That milestone does not belong to this project." };
   const uploadError = await precheckUpload(formData, user.id);
   if (uploadError) return { error: uploadError };
@@ -444,7 +444,7 @@ export async function completeProject(formData: FormData) {
   const access = await getProjectAccess(projectId.data, user.id);
   if (!access.canManage || access.project?.status !== "ACTIVE") return actionError("Only a project manager can complete an active project.");
   const [milestones, disputes, changes] = await Promise.all([
-    db.milestone.findMany({ where: { projectId: projectId.data }, select: { status: true } }),
+    db.milestone.findMany({ where: { projectId: projectId.data, plannedVersionId: null }, select: { status: true } }),
     db.dispute.count({ where: { projectId: projectId.data, status: { notIn: ["RESOLVED", "CLOSED"] } } }),
     db.changeRequest.count({ where: { projectId: projectId.data, status: "PENDING" } }),
   ]);

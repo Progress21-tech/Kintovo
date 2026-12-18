@@ -12,7 +12,7 @@ export type EditableStream = {
 function splitLines(value: string) { return value.split("\n").map((item) => item.trim()).filter(Boolean); }
 function splitList(value: string) { return value.split(",").map((item) => item.trim()).filter(Boolean); }
 
-export function PlanEditor({ projectId, streams: initialStreams, editable = true }: { projectId: string; streams: EditableStream[]; editable?: boolean }) {
+export function PlanEditor({ projectId, streams: initialStreams, editable = true, readOnlyNote = "The scope is locked after submission. Ask Kintovo operations to reopen the brief if it needs corrections." }: { projectId: string; streams: EditableStream[]; editable?: boolean; readOnlyNote?: string }) {
   const [state, action, pending] = useActionState(saveWorkstreamEdits, {});
   const [streams, setStreams] = useState(() => initialStreams.map((stream, index) => ({
     ...stream, key: stream.id ?? `initial-${index}`,
@@ -54,7 +54,7 @@ export function PlanEditor({ projectId, streams: initialStreams, editable = true
       {stream.dependencies.length > 0 && <p className="field-note">Depends on: {stream.dependencies.join("; ")}</p>}
       {stream.rationale && <p className="field-note">Why suggested: {stream.rationale}</p>}
     </article>)}</div> : <p className="field-note">No workstreams were recorded for this brief.</p>}
-    <p className="field-note" style={{ marginTop: 12 }}>The scope is locked after submission. Ask Kintovo operations to reopen the brief if it needs corrections.</p>
+    <p className="field-note" style={{ marginTop: 12 }}>{readOnlyNote}</p>
   </div>;
   return <form action={action} onSubmit={() => setEdited(false)} className="panel-content">
     <input type="hidden" name="projectId" value={projectId} />

@@ -9,7 +9,7 @@ export const scopeSuggestionSchema = z.object({
   dependencies: z.array(z.string().trim().min(2).max(180)).max(8),
   assumptions: z.array(z.string().trim().min(2).max(300)).max(8),
   rationale: z.string().trim().min(2).max(500),
-});
+}).strict();
 
 export type ScopeSuggestion = z.infer<typeof scopeSuggestionSchema>;
 export type ScopePlan = { workstreams: ScopeSuggestion[]; questions: string[]; assumptions: string[] };

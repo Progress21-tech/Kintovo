@@ -1,3 +1,4 @@
+import { canUseScopeAi } from "@/server/scope-service";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
@@ -5,6 +6,8 @@ import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { ProfileForm, type ProfileValues } from "./ProfileForm";
 import { PortfolioManager } from "./PortfolioManager";
+
+export const maxDuration = 60;
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ context?: string }> }) {
   const user = await requireUser();
@@ -40,7 +43,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       <Link className={`context-tab${context === "CREATOR" ? " active" : ""}`} aria-current={context === "CREATOR" ? "page" : undefined} href="/workspace/profile?context=CREATOR">Creator profile</Link>
     </div> : <p className="profile-context-lock">This account is set up as a {context === "SPECIALIST" ? "specialist" : "creator"} account. Your profile workspace is limited to that role.</p>}
     <div className="profile-status-row"><span className="status-pill">{submittedAt ? "Onboarding submitted" : "Private draft"}</span>{currentStatus && currentStatus !== "NOT_STARTED" && <span className={`status-pill ${currentStatus === "VERIFIED" ? "green" : currentStatus === "IN_REVIEW" ? "blue" : currentStatus === "REJECTED" ? "amber" : ""}`}>{currentStatus.replaceAll("_", " ")}</span>}<span className="field-note">Profiles are not visible in discovery until an authorised review and publication.</span></div>
-    <ProfileForm profile={profile} context={context} />
+    <ProfileForm profile={profile} context={context} aiAvailable={canUseScopeAi(user.email)} />
     {specialist && <PortfolioManager items={specialist.portfolio.map((item) => ({ id: item.id, title: item.title, description: item.description, category: item.category, occurredAt: item.occurredAt?.toLocaleDateString("en-NG", { month: "short", year: "numeric" }) ?? null, url: item.url, contribution: item.contribution, skills: item.skills, isPublic: item.isPublic, files: item.files }))} />}
   </main>;
 }
