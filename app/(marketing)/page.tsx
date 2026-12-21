@@ -1,5 +1,6 @@
+import { DeliveryTimeline } from "@/components/DeliveryTimeline";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, ClipboardText, FilmSlate, MagnifyingGlass, Megaphone } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, ArrowUpRight, Briefcase, FilmSlate, MagnifyingGlass } from "@phosphor-icons/react/dist/ssr";
 
 const faqs = [
   { q: "Do I need to know which roles to hire?", a: "No. Describe the goal, audience, timing and budget. Kintovo drafts workstreams and roles you can edit, remove or replace before anyone is invited." },
@@ -10,11 +11,30 @@ const faqs = [
   { q: "Where does Kintovo operate?", a: "Delivery starts in Nigeria. Businesses can be based anywhere. More markets come later, once the first one works well." },
 ];
 
-const exampleTeam = [
-  { icon: MagnifyingGlass, work: "Audience research", deliverable: "Interviews and audience map", initials: "AE", role: "Market researcher", evidence: "Nigeria market experience" },
-  { icon: FilmSlate, work: "Localised creative", deliverable: "Messaging and five videos", initials: "KO", role: "Video editor", evidence: "Short-form samples reviewed" },
-  { icon: Megaphone, work: "Creator distribution", deliverable: "Launch with three campus creators", initials: "TB", role: "Campus creator", evidence: "Fixed fee plus bonus" },
-] as const;
+const sampleSteps = [
+  { id: "research", title: "Student interviews", owner: "Ada · Market research", date: "6 May", status: "APPROVED" },
+  { id: "creative", title: "Launch video edits", owner: "Kemi · Video editing", date: "13 May", status: "IN_REVIEW" },
+  { id: "launch", title: "Campus launch", owner: "Tunde · Creator", date: "20 May", status: "IN_PROGRESS" },
+];
+
+function Portrait({ person }: { person: number }) {
+  return <svg className="sample-portrait" viewBox="0 0 64 64" aria-hidden="true">
+    <rect width="64" height="64" fill="var(--accent-soft)" />
+    {person === 1 && <path fill="var(--ink)" d="M8 50Q0 35 11 26Q4 12 21 10Q28 -1 41 8Q58 7 55 25Q68 45 49 52Z" />}
+    <path fill="var(--teal)" d="M3 68Q6 47 31 47Q58 47 62 68Z"/>
+    <g fill="var(--amber)" stroke="var(--ink)" strokeWidth="1.4">
+      <path d="M25 39V50Q32 57 39 50V39"/>
+      <path d="M17 25Q17 10 32 10T47 25V34Q45 46 32 46T17 34Z"/>
+    </g>
+    <g fill="var(--ink)">
+      {person === 1 ? <path d="M15 29V10H49V30Q39 27 35 16Q30 24 15 29"/> :
+        <path d="M16 31Q7 14 17 11Q19 3 28 7Q34 1 42 7Q54 7 48 30L43 20Q25 24 21 18Z"/>}
+      <circle cx="26" cy="30" r="1.6"/><circle cx="38" cy="30" r="1.6"/>
+    </g>
+    <path d="M28 37Q32 41 36 37" stroke="var(--ink)" strokeWidth="1.6" strokeLinecap="round" fill="none"/>
+    {person === 2 && <path fill="none" stroke="var(--ink)" strokeWidth="1.6" d="M20 27H30V31Q25 38 20 31ZM34 27H44V31Q39 38 34 31ZM30 29H34"/>}
+  </svg>;
+}
 
 export default function HomePage() {
   return <main className="home">
@@ -30,29 +50,17 @@ export default function HomePage() {
       </div>
       <figure className="hero-peek" aria-labelledby="example-project-title">
         <figcaption className="peek-header">
-          <ClipboardText size={24} aria-hidden="true" />
+          <Briefcase size={24} aria-hidden="true" />
           <div>
-            <p>Example project plan</p>
+            <p>Example project · Team assembly</p>
             <h2 id="example-project-title">Launch a study app in Nigeria</h2>
           </div>
         </figcaption>
-        <div className="peek-columns" aria-hidden="true"><span>Workstream</span><span>Suggested team</span></div>
-        <ol className="peek-matches" aria-label="Workstreams and suggested team">
-          {exampleTeam.map(({ icon: Icon, work, deliverable, initials, role, evidence }) => (
-            <li className="peek-match" key={work}>
-              <div className="peek-work">
-                <span className="peek-work-icon"><Icon size={19} aria-hidden="true" /></span>
-                <div><strong>{work}</strong><small>{deliverable}</small></div>
-              </div>
-              <ArrowRight className="peek-match-arrow" size={17} aria-hidden="true" />
-              <div className="peek-person">
-                <span className="peek-initials" aria-hidden="true">{initials}</span>
-                <div><strong>{role}</strong><small>{evidence}</small></div>
-              </div>
-            </li>
-          ))}
-        </ol>
-        <p className="peek-note">Edit the plan and approve every invitation.</p>
+        <DeliveryTimeline steps={sampleSteps} example />
+        <div className="sample-team">
+          <Portrait person={1} /><Portrait person={2} />
+          <span>Research, video and creator team</span>
+        </div>
       </figure>
       </div>
     </section>
@@ -116,9 +124,9 @@ export default function HomePage() {
         <h2>Built for both sides<br />of the work.</h2>
       </div>
       <div className="audience-grid">
-        <article id="businesses" className="audience-section"><h3>For businesses</h3><p>For global and African businesses that want to understand, enter or grow in Nigeria without building a local team first.</p><Link className="text-link link-arrow" href="/register">Plan a project <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
-        <article id="professionals" className="audience-section"><h3>For professionals</h3><p>Present work samples and your own contribution, propose rates and deliverables, and keep every accepted version.</p><Link className="text-link link-arrow" href="/register?as=specialist">Create a professional account <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
-        <article id="creators" className="audience-section"><h3>For creators</h3><p>Fixed fee, fee plus bonus, or commission only. Usage rights, attribution and refunds are agreed before you publish.</p><Link className="text-link link-arrow" href="/register?as=creator">Create a creator account <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
+        <article id="businesses" className="audience-section"><div className="audience-sample" aria-hidden="true"><MagnifyingGlass size={28} /><span>Suggested roles<strong>Researcher + video editor</strong></span></div><h3>For businesses</h3><p>For global and African businesses that want to understand, enter or grow in Nigeria without building a local team first.</p><Link className="text-link link-arrow" href="/register">Plan a project <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
+        <article id="professionals" className="audience-section"><div className="audience-sample" aria-hidden="true"><Portrait person={1} /><span>Portfolio<strong>Ada · Market research</strong></span></div><h3>For professionals</h3><p>Present work samples and your own contribution, propose rates and deliverables, and keep every accepted version.</p><Link className="text-link link-arrow" href="/register?as=specialist">Create a professional account <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
+        <article id="creators" className="audience-section"><div className="audience-sample" aria-hidden="true"><Portrait person={2} /><span>Campaign terms<strong>Fixed fee + bonus</strong></span><FilmSlate size={22} /></div><h3>For creators</h3><p>Fixed fee, fee plus bonus, or commission only. Usage rights, attribution and refunds are agreed before you publish.</p><Link className="text-link link-arrow" href="/register?as=creator">Create a creator account <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
       </div>
     </section>
 

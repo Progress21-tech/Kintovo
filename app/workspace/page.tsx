@@ -58,9 +58,9 @@ export default async function WorkspacePage() {
   return <main className="app-main dashboard-main">
     <div className="page-title-row dashboard-heading">
       <div>
-        <span className="welcome-label">Workspace <span aria-hidden="true">/</span> Nigeria first</span>
+        <span className="welcome-label">Workspace overview</span>
         <h1>Good to see you, {firstName}.</h1>
-        <p>Keep your project goals and next steps in view.</p>
+        <p>{hasBusiness && draftCount > 0 && canCreate ? <Link className="text-link" href="/workspace/projects">Continue a draft brief →</Link> : "Keep your project goals and next steps in view."}</p>
       </div>
       <Link className="button button-primary dashboard-create" href={primary.href}>{primary.label} <ArrowRight size={16} aria-hidden="true" /></Link>
     </div>
@@ -126,7 +126,7 @@ export default async function WorkspacePage() {
 
     {hasBusiness && <>
       <section className="dashboard-metrics" aria-label="Project brief summary">
-        <div className="dashboard-section-heading"><div><span className="welcome-label">At a glance</span><h2>Project briefs</h2></div><span className="dashboard-updated">Across your organisations</span></div>
+        <div className="dashboard-section-heading"><div><h2>Project briefs</h2></div><span className="dashboard-updated">Across your organisations</span></div>
         <div className="metric-grid">
           <article className="metric metric-draft"><span><FileText size={16} aria-hidden="true" /> Draft briefs</span><strong>{draftCount}</strong><small>Ready to keep working on</small></article>
           <article className="metric metric-review"><span><Clock size={16} aria-hidden="true" /> For review</span><strong>{reviewCount}</strong><small>Submitted or under review</small></article>
@@ -136,7 +136,7 @@ export default async function WorkspacePage() {
 
       <div className="dashboard-grid">
         <section className="panel dashboard-projects">
-          <div className="panel-header"><div><span className="welcome-label">Your work</span><h2>Recent project briefs</h2></div><Link className="text-link dashboard-view-all" href="/workspace/projects">View all <ArrowRight size={15} aria-hidden="true" /></Link></div>
+          <div className="panel-header"><div><h2>Recent project briefs</h2></div><Link className="text-link dashboard-view-all" href="/workspace/projects">View all <ArrowRight size={15} aria-hidden="true" /></Link></div>
           {projects.length ? <div className="panel-content project-list">{projects.map((project) => <Link className="project-row" key={project.id} href={`/workspace/projects/${project.id}`}>
             <span className="project-row-icon"><Briefcase size={17} aria-hidden="true" /></span>
             <span className="project-row-main"><strong>{project.title}</strong><small>{project.brief?.targetMarket ?? "Nigeria"} <span aria-hidden="true">·</span> Updated {project.updatedAt.toLocaleDateString("en-NG", { day: "numeric", month: "short" })}</small></span>
@@ -146,7 +146,7 @@ export default async function WorkspacePage() {
         </section>
 
         <section className="panel dashboard-next-steps">
-          <div className="panel-header"><div><span className="welcome-label">A useful reminder</span><h2>Plan with clarity</h2></div></div>
+          <div className="panel-header"><div><h2>Plan with clarity</h2></div></div>
           <div className="panel-content action-list">
             <div className="action-item"><span className="action-item-icon action-coral"><Briefcase size={16} aria-hidden="true" /></span><div><strong>Start with the outcome</strong><span>Describe what success looks like before selecting roles.</span></div></div>
             <div className="action-item"><span className="action-item-icon action-teal"><UsersThree size={16} aria-hidden="true" /></span><div><strong>Shape the work together</strong><span>Review and edit suggested workstreams before moving ahead.</span></div></div>

@@ -1,3 +1,4 @@
+import { DeliveryTimeline } from "@/components/DeliveryTimeline";
 import { SubmitButton } from "@/components/SubmitButton";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -56,19 +57,27 @@ export default async function ProjectBriefPage({ params, searchParams }: { param
   const canApprove = Boolean(access.membership && canApproveSpend(access.membership.role, access.membership.canApproveSpend));
   const engagements = access.membership ? project.engagements : project.engagements.filter((item) => item.professional.userId === user.id);
   const budget = project.brief.budgetMin !== null || project.brief.budgetMax !== null ? `${project.brief.currency} ${project.brief.budgetMin?.toLocaleString("en-NG") ?? "—"} – ${project.brief.budgetMax?.toLocaleString("en-NG") ?? "—"}` : "Not provided";
-  return <main className="app-main">
+  const visibleMilestones = access.canManage ? project.milestones : project.milestones.filter(item => item.assignedProfile?.userId === user.id);
+  return <main className="app-main project-detail">
     <PageHeader eyebrow={project.organisation.name} title={project.title} description={`${project.brief.targetMarket} · ${project.path === "TEAM" ? "Team assembly" : project.path === "INDIVIDUAL" ? "Individual hire" : "Plan then decide"}`} action={<span className={`status-pill ${project.status === "SUBMITTED" ? "blue" : project.status === "ACTIVE" ? "green" : project.status === "MATCHING" ? "coral" : ""}`}>{statusLabels[project.status] ?? project.status}</span>} />
     <nav className="project-sections" aria-label="Project sections">
-      <a href="#brief-workflow">Brief workflow</a><a href="#scope-plan">Workstreams</a>
+      <a href="#project-brief">Brief</a><a href="#brief-workflow">Review</a><a href="#scope-plan">Workstreams</a>
       {access.membership && <a href="#project-team">Team</a>}
       <a href="#project-agreements">Proposals and agreements</a>
       {project.status === "ACTIVE" && <><a href="#delivery-title">Tasks</a><a href="#milestones">Milestones</a><a href="#messages">Messages</a></>}
     </nav>
+    {project.status === "ACTIVE" && <DeliveryTimeline steps={visibleMilestones.map(item => ({
+      id: item.id,
+      title: item.title,
+      owner: item.assignedProfile?.user.name,
+      status: item.status,
+      date: item.dueAt?.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" }) ?? "No due date",
+    }))} />}
     {submitted === "1" && <p className="form-success" role="status" style={{ marginBottom: 18 }}>Your brief was submitted. Operations will review it before matching begins.</p>}
     {deleteStatus === "locked" && <p className="form-alert" role="alert" style={{ marginBottom: 18 }}>Only draft briefs can be deleted. Submitted briefs are kept for review and audit history.</p>}
     <div className="dashboard-grid project-workspace-grid">
       <div className="project-main-column">
-        <section className="panel"><div className="panel-header"><h2>Business objective</h2><span className="mini-label">Saved brief</span></div><div className="panel-content"><p className="review-objective">{project.brief.objective}</p><div className="field-grid"><div><span className="mini-label">Target audience</span><p>{project.brief.targetAudience || "Not provided"}</p></div><div><span className="mini-label">Budget range</span><p>{budget}</p></div><div><span className="mini-label">Deadline</span><p>{project.brief.deadline?.toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" }) ?? "Not provided"}</p></div><div><span className="mini-label">Expected outcomes</span><p>{project.brief.expectedOutcomes || "Not provided"}</p></div></div></div></section>
+        <section id="project-brief" className="panel"><div className="panel-header"><h2>Business objective</h2><span className="mini-label">Saved brief</span></div><div className="panel-content"><p className="review-objective">{project.brief.objective}</p><div className="field-grid"><div><span className="mini-label">Target audience</span><p>{project.brief.targetAudience || "Not provided"}</p></div><div><span className="mini-label">Budget range</span><p>{budget}</p></div><div><span className="mini-label">Deadline</span><p>{project.brief.deadline?.toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" }) ?? "Not provided"}</p></div><div><span className="mini-label">Expected outcomes</span><p>{project.brief.expectedOutcomes || "Not provided"}</p></div></div></div></section>
         <section id="scope-plan" className="panel scope-plan-panel" style={{ marginTop: 16 }}><div className="panel-header"><div><h2>Workstream recommendations</h2><div className={`scope-source-note${project.brief.scopeGeneratedBy === "AI_COMPATIBLE" ? " ai-generated" : " rules-generated"}`}><strong>{project.brief.scopeGeneratedBy === "AI_COMPATIBLE" ? "AI-generated draft" : "Rules-based draft · no AI used"}</strong><span>{project.brief.scopeGeneratedBy === "AI_COMPATIBLE" ? `Generated by the configured AI provider · ${project.brief.scopePromptVersion}` : "Suggested from the goal using Kintovo’s local rules. Add an AI provider and opt in when creating a brief to request AI recommendations."}</span></div></div></div><PlanEditor projectId={project.id} streams={project.workstreams} editable={canEdit} />
           {(project.brief.scopeQuestions.length > 0 || project.brief.scopeAssumptions.length > 0) && <div className="panel-content scope-notes">
             {project.brief.scopeQuestions.length > 0 && <div><h3>Questions to resolve</h3><ul>{project.brief.scopeQuestions.map((item) => <li key={item}>{item}</li>)}</ul></div>}
@@ -79,7 +88,7 @@ export default async function ProjectBriefPage({ params, searchParams }: { param
           const engagement = project.engagements.find((item) => item.professionalProfileId === shortlist.professionalProfileId);
           return <article className="shortlist-row" key={shortlist.id}><div><strong>{shortlist.professional.user.name}</strong><small>{shortlist.professional.headline ?? "Independent professional"} · {shortlist.professional.categories.join(" · ")}</small>{shortlist.note && <small>{shortlist.note}</small>}</div>{engagement ? <span className="status-pill blue">{engagement.status.replaceAll("_", " ")}</span> : ["MATCHING", "ACTIVE"].includes(project.status) && <InviteProfessionalForm projectId={project.id} profileId={shortlist.professionalProfileId} />}</article>;
         })}</div> : <div className="empty-state"><div><h3>Build your project team</h3><p>Find reviewed specialists whose skills match the workstreams, shortlist them, and send project invitations.</p><Link className="button button-primary button-small" href={`/workspace/talent?projectId=${project.id}`}>Browse specialists</Link></div></div>}</div></section>}
-        {project.status === "ACTIVE" && <ProjectDelivery project={project} userId={user.id} canManage={access.canManage} canApprove={canApprove} isTalent={Boolean(access.talentEngagement)} />}
+        {project.status === "ACTIVE" && <ProjectDelivery project={project} visibleMilestones={visibleMilestones} userId={user.id} canManage={access.canManage} canApprove={canApprove} isTalent={Boolean(access.talentEngagement)} />}
       </div>
       <aside className="project-aside-column">
         <section className="panel"><div className="panel-header"><h2 id="brief-workflow">Brief workflow</h2></div><div className="panel-content"><p className="field-note">{project.status === "DRAFT" ? "Review the assumptions and edit the workstreams before submission." : project.status === "SUBMITTED" || project.status === "IN_REVIEW" ? "An operations reviewer is checking the brief." : project.status === "MATCHING" ? "Review eligible profiles and invite candidates to propose." : project.status === "COMPLETED" ? "Completed. All milestones were approved. Participants can leave a project rating below." : project.status === "ACTIVE" ? "The project team and agreement are active." : "Review this brief’s status and project history."}</p>{project.status === "DRAFT" && access.canManage ? <form action={submitBriefForReview}><input type="hidden" name="projectId" value={project.id} /><SubmitButton pendingLabel="Submitting brief…" className="button button-primary button-wide">Submit for human review</SubmitButton></form> : null}{access.canManage && project.status === "DRAFT" && <div className="project-delete-action"><p className="field-note">You can permanently remove this draft before submitting it.</p><DeleteBriefForm projectId={project.id} /></div>}{access.canManage && project.status !== "DRAFT" && <p className="legal-note">Submitted briefs are retained for review and audit history.</p>}</div></section>
@@ -103,10 +112,9 @@ export default async function ProjectBriefPage({ params, searchParams }: { param
   </main>;
 }
 
-function ProjectDelivery({ project, userId, canManage, canApprove, isTalent }: { project: ProjectData; userId: string; canManage: boolean; canApprove: boolean; isTalent: boolean }) {
+function ProjectDelivery({ project, visibleMilestones, userId, canManage, canApprove, isTalent }: { project: ProjectData; visibleMilestones: ProjectData["milestones"]; userId: string; canManage: boolean; canApprove: boolean; isTalent: boolean }) {
   const contributors = project.engagements.filter((item) => item.status === "ACTIVE").map((item) => ({ id: item.professionalProfileId, name: item.professional.user.name }));
   const visibleTasks = canManage ? project.tasks : project.tasks.filter((task) => task.assignee?.userId === userId);
-  const visibleMilestones = canManage ? project.milestones : project.milestones.filter((milestone) => milestone.assignedProfile?.userId === userId);
   return <section className="project-delivery" aria-labelledby="delivery-title">
     <h2 id="delivery-title" className="section-subhead">Active project workspace</h2>
     <section className="panel"><div className="panel-header"><div><h2>Tasks</h2><span className="field-note">Assignments and status changes are recorded in the project history.</span></div></div><div className="panel-content">

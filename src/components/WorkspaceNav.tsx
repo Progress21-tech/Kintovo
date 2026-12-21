@@ -38,8 +38,10 @@ export function WorkspaceNav({ business, businessFunding, specialist, creator, o
     { caption: "Business", items: business ? [
       { icon: Kanban, label: "Project briefs", href: "/workspace/projects" },
       { icon: MagnifyingGlass, label: "Find talent", href: "/workspace/talent" },
-      { icon: FileText, label: "Agreements", href: "/workspace/agreements" },
       { icon: Megaphone, label: "Campaigns", href: "/workspace/campaigns" },
+    ] : [] },
+    { caption: "Contracts and funds", items: business ? [
+      { icon: FileText, label: "Agreements", href: "/workspace/agreements" },
       { icon: Wallet, label: "Payments", href: "/workspace/payments" },
       ...(businessFunding && pagaWallet ? [{ icon: Wallet, label: "Wallet", href: "/workspace/funding" }] : []),
     ] : [] },
@@ -101,7 +103,7 @@ export function WorkspaceNav({ business, businessFunding, specialist, creator, o
 
   function navigation(mobile: boolean) {
     return <nav className="app-sidebar" aria-label="Workspace navigation">
-      <div className="sidebar-heading"><span className="nav-caption">Navigation</span>
+      <div className="sidebar-heading"><span className="nav-caption">Menu</span>
         {mobile ? <button className="sidebar-close-mobile" type="button" aria-label="Close workspace navigation" onClick={() => drawer.current?.close()}><X size={18} aria-hidden="true" /></button>
           : <button className="sidebar-toggle" type="button" aria-label={collapsed ? "Expand navigation" : "Collapse navigation"} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><SidebarSimple size={16} aria-hidden="true" /></button>}
       </div>
@@ -114,7 +116,7 @@ export function WorkspaceNav({ business, businessFunding, specialist, creator, o
           </Link>;
         })}
       </div>)}
-      <div className="sidebar-bottom">Kintovo <span aria-hidden="true">·</span> Nigeria first</div>
+
     </nav>;
   }
   return <>
