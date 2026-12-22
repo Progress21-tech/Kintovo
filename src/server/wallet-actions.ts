@@ -1,3 +1,4 @@
+import { beneficiaryError, verifiedBeneficiary } from "@/server/wallet-beneficiary";
 import { randomBytes } from "node:crypto";
 import { db } from "@/server/db";
 import { getPagaBanks, getPagaSubsidiaryAccountBalance, topUpPagaSubsidiaryAccount, validatePagaBankAccount } from "@/server/paga";
@@ -69,12 +70,13 @@ export async function linkWalletBank(actorId: string, owner: WalletOwner, input:
     const validation = await validatePagaBankAccount({ referenceNumber: ref("KNTVAL"), amountNgn: "100.00", bankPublicId: input.bankPublicId, accountNumber: input.accountNumber });
     const holder = typeof validation.destinationAccountHolderNameAtBank === "string" ? validation.destinationAccountHolderNameAtBank.trim() : "";
     if (Number(validation.responseCode) !== 0 || !holder) return { error: typeof validation.message === "string" ? validation.message : "The bank couldn't confirm that account. Check the number and bank." };
+    if (!(await verifiedBeneficiary(owner, holder))) return { error: beneficiaryError };
     const encrypted = encryptPagaBankAccountNumber(input.accountNumber);
     const last4 = input.accountNumber.slice(-4);
     const scope = ownerScope(owner);
     await db.$transaction(async (tx) => {
       await tx.pagaBankDestination.updateMany({ where: { ...scope, isDefault: true }, data: { isDefault: false } });
-      const reusable = await tx.pagaBankDestination.findFirst({ where: { ...scope, bankPublicId: input.bankPublicId, accountNumberLast4: last4, payouts: { none: {} } } });
+      const reusable = await tx.pagaBankDestination.findFirst({ where: { ...scope, bankPublicId: input.bankPublicId, accountNumberLast4: last4, payouts: { none: {} }, withdrawalRequests: { none: {} } } });
       if (reusable) await tx.pagaBankDestination.update({ where: { id: reusable.id }, data: { bankName: bank.name, accountNumberCipher: encrypted, accountHolderName: holder.slice(0, 200), validatedAt: new Date(), isDefault: true } });
       else await tx.pagaBankDestination.create({ data: { userId: actorId, organisationId: owner.kind === "organisation" ? owner.id : null, bankPublicId: input.bankPublicId, bankName: bank.name, accountNumberCipher: encrypted, accountNumberLast4: last4, accountHolderName: holder.slice(0, 200), validatedAt: new Date(), isDefault: true } });
       await tx.auditLog.create({ data: { actorId, action: "PAGA_BANK_DESTINATION_VALIDATED", entityType: owner.kind === "user" ? "User" : "Organisation", entityId: owner.id, metadata: { bankName: bank.name, accountNumberLast4: last4 } } });
@@ -89,9 +91,10 @@ export async function linkWalletBank(actorId: string, owner: WalletOwner, input:
 /** Requests a withdrawal to the wallet's bank account; Finance reviews it after a 24-hour hold. */
 export async function requestWalletWithdrawal(actorId: string, owner: WalletOwner, amount: number): Promise<ActionResult> {
   if (!Number.isSafeInteger(amount) || amount < 1 || amount > 2_147_483_647) return { error: "Enter a whole naira amount greater than zero." };
-  const [account, bank] = await Promise.all([ownerAccount(owner), db.pagaBankDestination.findFirst({ where: { ...ownerScope(owner), isDefault: true }, select: { id: true } })]);
+  const [account, bank] = await Promise.all([ownerAccount(owner), db.pagaBankDestination.findFirst({ where: { ...ownerScope(owner), isDefault: true }, select: { id: true, accountHolderName: true } })]);
   if (!account || account.status !== "ACTIVE") return { error: "Open your wallet first." };
   if (!bank) return { error: "Add a bank account before withdrawing." };
+  if (!(await verifiedBeneficiary(owner, bank.accountHolderName))) return { error: beneficiaryError };
   const balance = await refreshWalletBalance(owner);
   if (balance.error || balance.balanceMinor === undefined) return { error: balance.error ?? "Paga couldn't confirm your balance." };
   try {

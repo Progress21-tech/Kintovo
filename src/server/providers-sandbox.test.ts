@@ -242,6 +242,9 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     assert.equal(live.status, "VERIFIED");
     const done = await verificationOf(pro);
     assert.equal(done.level, "ID+LIVENESS");
+    const { verifiedBeneficiary } = await import("./wallet-beneficiary");
+    assert.equal(await verifiedBeneficiary({ kind: "user", id: pro }, "Okafor Ada Lovelace"), true);
+    assert.equal(await verifiedBeneficiary({ kind: "user", id: pro }, "Ada Okafor Other"), false);
     const checks = await db.financialVerificationCheck.findMany({ where: { verificationId: v.id } });
     assert.deepEqual(checks.map((c) => c.checkType).sort(), ["BVN", "FACE_LIVENESS"]);
     assert.ok(!JSON.stringify(checks).includes(TEST_BVN), "the BVN is never stored");
@@ -356,6 +359,9 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     await assert.rejects(kyc.submitBusinessVerification(org, owner, { rcNumber: "1234567", companyType: "RC" }), /Verify your own identity first/);
     await db.financialVerification.create({ data: { userId: owner, kind: "INDIVIDUAL_KYC", status: "VERIFIED", environment: "SANDBOX", level: "ID", verifiedAt: new Date(), verifiedNameTokens: kyc.nameTokenHashes("Bola Business") } });
     const r = await kyc.submitBusinessVerification(org, owner, { rcNumber: "1234567", companyType: "RC" });
+    const { verifiedBeneficiary } = await import("./wallet-beneficiary");
+    assert.equal(await verifiedBeneficiary({ kind: "organisation", id: org }, "Brightworks Studio Ltd"), true);
+    assert.equal(await verifiedBeneficiary({ kind: "organisation", id: org }, "Brightworks Studio 2 Ltd"), false);
     assert.equal(r.status, "VERIFIED");
     const other = await db.organisation.create({ data: { name: "Lagos Fresh Foods", memberships: { create: { userId: owner, role: "OWNER" } } } });
     ids.orgs.push(other.id);
@@ -617,6 +623,12 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     await assert.rejects(collections.requestCollectionRefund(f.id, { idempotencyKey: `${run}-r-too-much`, actorId: owner, reason: "x", amountMinor: attempt.amountMinor }), /must be more than zero/);
     const remote = paystack.refunds.find((r) => r.transaction_reference === attempt.reference)!;
     remote.status = "processed";
+    const prior = remote.amount;
+    remote.amount += 1;
+    assert.equal(await collections.syncRefund(partial.id), "NEEDS_ATTENTION");
+    assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: f.id } })).refundedMinor, n(0));
+    await assert.rejects(collections.confirmProfessionalSettlement(f.id, admin, "SETTLE-PENDING"), /refund/);
+    remote.amount = prior;
     assert.equal((await paystackWebhook("refund.processed", { id: remote.id, transaction_reference: attempt.reference, status: "processed" })).outcome, "PROCESSED");
     assert.equal((await db.paymentRefund.findUniqueOrThrow({ where: { id: partial.id } })).status, "PROCESSED");
     assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: f.id } })).status, "COLLECTED", "a partial refund leaves it collected");
@@ -736,6 +748,24 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: f.id } })).holdReason, "PROCESSOR_FEE_EXCEEDS_SHARE");
   });
 
+  test("a signed Paystack dispute holds the linked payment without a chargeback posting", async () => {
+    const f = await dueFunding(15000);
+    const s = await collections.initiateCollection(f.id, await ownerActor());
+    paystack.pay(s.reference);
+    await collections.syncPaymentAttempt(s.attemptId);
+    const before = await ledger(f.id);
+    const event = { reference: "dispute-id", transaction: { reference: s.reference } };
+    await paystackWebhook("charge.dispute.create", event);
+    await paystackWebhook("charge.dispute.create", event);
+    await paystackWebhook("charge.dispute.resolve", event);
+    assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: f.id } })).holdReason, "PAYSTACK_DISPUTE");
+    await assert.rejects(collections.confirmProfessionalSettlement(f.id, admin, "SETTLE-HOLD"), /on hold/);
+    await assert.rejects(collections.requestCollectionRefund(f.id, { actorId: admin, reason: "Dispute", idempotencyKey: `${run}-held` }), /hold/);
+    const result = await collections.reconcileCollections({ from: started, to: new Date(Date.now() + 60_000) });
+    assert.ok(result.issues.some(i => i.kind === "PAYSTACK_DISPUTE" && i.reference === f.reference));
+    assert.equal((await ledger(f.id)).count, before.count);
+  });
+
   test("H3: collected isn't paid out until Finance confirms the settlement; reconciliation flags unconfirmed ones", async () => {
     const f = await dueFunding(15000);
     const s = await collections.initiateCollection(f.id, await ownerActor());
@@ -746,6 +776,7 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     assert.ok(flagged.issues.some((i) => i.kind === "SETTLEMENT_UNCONFIRMED" && i.reference === f.reference));
     const paidOut = await collections.confirmProfessionalSettlement(f.id, admin, "SETTLE-TEST-1");
     assert.equal(paidOut.status, "PAID_TO_PROFESSIONAL");
+    await assert.rejects(collections.requestCollectionRefund(f.id, { actorId: admin, reason: "After settlement", idempotencyKey: `${run}-late` }), /recovery/);
     assert.equal(paidOut.releasedMinor, f.milestoneAmountMinor);
     const after = await collections.reconcileCollections({ from: started, to: later }, later);
     assert.ok(!after.issues.some((i) => i.kind === "SETTLEMENT_UNCONFIRMED" && i.reference === f.reference));

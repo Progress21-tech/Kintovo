@@ -72,6 +72,14 @@ export function identityKey(idType: "BVN" | "NIN", idNumber: string, env: NodeJS
   return createHmac("sha256", keySecret(env)).update(`identity:${idType}:${idNumber.trim()}`).digest("hex");
 }
 
+/** Bind company destinations to the CAC result, including digits and the full legal name. */
+export function registeredNameHash(name: string) {
+  const canonical = name.normalize("NFKC").toLowerCase().replace(/\bltd\.?$/u, "limited")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  if (!canonical) throw new KycError("A registered company name is required.");
+  return createHmac("sha256", keySecret(process.env)).update(`company:${canonical}`).digest("hex");
+}
+
 /** Keyed hashes of the words of a name (order-free): lets later checks compare with the verified name without storing it. */
 export function nameTokenHashes(name: string, env: NodeJS.ProcessEnv = process.env) {
   const secret = keySecret(env);
@@ -376,6 +384,7 @@ export async function submitBusinessVerification(organisationId: string, actorId
     else if (directors.length === 0) result = { ...result, outcome: "REVIEW", reasonCode: "NO_DIRECTORS_RETURNED" };
     else if (!directors.some((director) => matchesVerifiedName(submitter!.verifiedNameTokens, director))) result = { ...result, outcome: "REVIEW", reasonCode: "SUBMITTER_NOT_LISTED_DIRECTOR" };
   }
+  const verifiedNameTokens = result.outcome === "PASSED" ? [registeredNameHash(String(result.data.company_name))] : [];
   result = { ...result, data: {} };
   const policy = await kycPolicy();
   return db.$transaction(async (tx) => {
@@ -386,7 +395,7 @@ export async function submitBusinessVerification(organisationId: string, actorId
       : result.outcome === "REVIEW" ? { status: "REQUIRES_REVIEW", reasonCode: result.reasonCode }
       : result.outcome === "NOT_FOUND" || result.outcome === "INVALID_INPUT" ? (fresh.attempts + 1 >= policy.maxIdAttempts ? { status: "REQUIRES_REVIEW", reasonCode: "TOO_MANY_ATTEMPTS", attempts: fresh.attempts + 1 } : { status: "NOT_STARTED", reasonCode: result.reasonCode, attempts: fresh.attempts + 1 })
       : { status: "PENDING", reasonCode: result.reasonCode };
-    const s = await setStatus(tx, fresh, patch, { action: result.outcome === "PASSED" ? "KYB_VERIFIED" : "KYB_CHECK_RECORDED", actorId });
+    const s = await setStatus(tx, fresh, { ...patch, verifiedNameTokens }, { action: result.outcome === "PASSED" ? "KYB_VERIFIED" : "KYB_CHECK_RECORDED", actorId });
     return { status: s.status, reasonCode: s.reasonCode };
   });
 }
@@ -402,6 +411,9 @@ export async function reviewVerification(verificationId: string, reviewerId: str
   if (note.trim().length < 5) throw new KycError("Add a short reason for the decision.");
   return db.$transaction(async (tx) => {
     const v = await tx.financialVerification.findUniqueOrThrow({ where: { id: verificationId } });
+    if (v.userId === reviewerId || (v.organisationId && await tx.organisationMembership.findFirst({
+      where: { organisationId: v.organisationId, userId: reviewerId }, select: { id: true },
+    }))) throw new KycError("A different admin must review your own or your organisation's verification.");
     if (!["REQUIRES_REVIEW", "RESTRICTED", "PENDING", "REJECTED"].includes(v.status)) throw new KycError(`A ${v.status} verification is not awaiting review.`);
     await recordCheck(tx, v.id, { type: "MANUAL_REVIEW", key: null, provider: "KINTOVO", result: { outcome: decision === "VERIFIED" ? "PASSED" : decision === "NOT_STARTED" ? "PENDING" : "FAILED", providerReference: null, reasonCode: `REVIEW_${decision}` }, reviewedById: reviewerId, note });
     const policy = await kycPolicy(tx);

@@ -35,7 +35,7 @@ export default async function TalentWalletPage() {
     ]} />
 
     <section className="metric-grid wallet-stats" aria-label="Wallet summary">
-      <StatCard tone="primary" label="Available to withdraw" value={naira(w.availableMinor ?? (setup.walletOpen ? BigInt(0) : null))} note={w.account?.lastBalanceSyncedAt ? `Updated ${w.account.lastBalanceSyncedAt.toLocaleString("en-NG")}` : "Refresh to see your latest balance"} />
+      <StatCard tone="primary" label="Available to withdraw" value={naira(w.availableMinor)} note={w.account?.lastBalanceSyncedAt ? `Updated ${w.account.lastBalanceSyncedAt.toLocaleString("en-NG")}` : "Refresh to see your latest balance"} />
       <StatCard label="On its way" value={naira(w.pendingMinor)} note="Approved work Paga hasn't paid in yet" />
       <StatCard label="Total earned" value={naira(w.totalInMinor)} note="All payments received in your wallet" />
       <StatCard label="Withdrawn to bank" value={naira(w.paidOutMinor)} note={w.reservedMinor > BigInt(0) ? `${naira(w.reservedMinor)} withdrawal in progress` : "Paid to your bank account"} />

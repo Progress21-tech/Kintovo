@@ -201,7 +201,9 @@ export class PaystackSandbox implements PaymentProcessorAdapter {
     if (!type) throw new ProviderRejectedError("Malformed Paystack webhook.", 400, "malformed");
     const kind = type.startsWith("charge.") ? "charge" : type.startsWith("refund.") ? "refund" : "other";
     const transaction = asRecord(data.transaction);
-    const transactionReference = kind === "charge" ? text(data.reference) : text(data.transaction_reference) ?? text(transaction.reference);
+    const transactionReference = type.startsWith("charge.dispute.")
+      ? text(transaction.reference) ?? text(data.transaction_reference)
+      : kind === "charge" ? text(data.reference) : text(data.transaction_reference) ?? text(transaction.reference);
     // Paystack events carry no event id; the body hash identifies an exact redelivery.
     const eventId = `sha256:${createHash("sha256").update(rawBody).digest("hex")}`;
     return { eventId, type: type.slice(0, 100), kind, transactionReference, providerRefundId: kind === "refund" ? text(data.id) : null };

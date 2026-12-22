@@ -77,6 +77,13 @@ export async function transferApprovedMilestoneCompensation(obligationId: string
         current.attributionId !== obligation.attributionId || current.campaignCreatorId !== obligation.campaignCreatorId ||
         !(await obligationPaidByWallet(obligationId, tx))) return null;
     if (current.pagaTransfer) return current.pagaTransfer;
+    // The current Paga transfer covers principal only. Never silently waive a snapshotted fee.
+    if ((current.platformFeeMinor ?? BigInt(0)) !== BigInt(0) || (current.platformFeeBps && current.platformFeeMinor === null)) {
+      await tx.compensationObligation.update({ where: { id: obligationId }, data: {
+        failureReason: "Wallet fee collection requires Finance review. No transfer was started.",
+      } });
+      return null;
+    }
     return tx.pagaCompensationTransfer.create({
       data: {
         obligationId: obligation.id,
@@ -93,7 +100,12 @@ export async function transferApprovedMilestoneCompensation(obligationId: string
     return;
   }
 
-  await db.pagaCompensationTransfer.update({ where: { id: transfer.id }, data: { startedAt: transfer.startedAt ?? new Date(), failureReason: null } });
+  // A timeout is not evidence that Paga rejected the transfer. Await its signed callback.
+  const claimed = await db.pagaCompensationTransfer.updateMany({
+    where: { id: transfer.id, startedAt: null, completedAt: null },
+    data: { startedAt: new Date(), failureReason: null },
+  });
+  if (claimed.count !== 1) return;
   try {
     const result = await transferPagaSubsidiaryAccount({
       sourceAccountReference: source.accountReference,
