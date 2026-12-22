@@ -8,6 +8,7 @@ import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { createSimulatedSettlement } from "@/server/payments";
 import { approvePagaWithdrawal, reconcilePagaBankTransfer, reimburseReversedPagaWithdrawal } from "@/server/paga-payouts";
+import { obligationPaidByWallet } from "@/server/wallet";
 import { reconcilePagaCompensationTransfer, transferApprovedMilestoneCompensation } from "@/server/paga-compensation";
 
 async function requireFinance() {
@@ -159,6 +160,7 @@ export async function reconcilePagaCompensation(formData: FormData) {
   if (!id.success) return actionError("This obligation could not be found. Refresh the page and try again.");
   const obligation = await db.compensationObligation.findUnique({ where: { id: id.data }, include: { pagaTransfer: true } });
   if (!obligation || obligation.simulated || obligation.status !== "PENDING" || obligation.currency !== "NGN") return actionError("Only pending live NGN obligations can be reconciled with Paga.");
+  if (!(await obligationPaidByWallet(obligation.id))) return actionError("Wallet payment is unavailable for this obligation. Check the payment model, parties and existing funding.");
   if (obligation.pagaTransfer) await reconcilePagaCompensationTransfer(obligation.pagaTransfer.id);
   else await transferApprovedMilestoneCompensation(obligation.id);
   revalidatePath("/workspace/operations/finance");

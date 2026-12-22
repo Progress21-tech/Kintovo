@@ -37,10 +37,12 @@ export async function approvePagaWithdrawal(input: { requestId: string; reviewer
     include: { user: { include: { pagaAccount: true } }, organisation: { include: { pagaAccount: true } }, pagaBankDestination: true, pagaPayout: true },
   });
   if (!request || request.status !== "PENDING_REVIEW" || request.reviewAfter > new Date()) throw new Error("This withdrawal is no longer awaiting an eligible review.");
+  if (input.reviewerId === request.userId) throw new Error("A different reviewer must approve this withdrawal.");
   if (request.currency !== "NGN") throw new Error("Paga bank payouts are currently available only in NGN.");
   // A business withdrawal (DR-004) pays out from the business's own wallet to its own bank account.
   const account = request.organisationId ? request.organisation?.pagaAccount ?? null : request.user.pagaAccount;
   const bank = request.pagaBankDestination;
+  if (bank && !request.organisationId && bank.userId !== request.userId) throw new Error("The bank account does not belong to this person.");
   if (bank && (bank.organisationId ?? null) !== (request.organisationId ?? null)) throw new Error("The bank account does not belong to the wallet being withdrawn from.");
   if (!account || account.status !== "ACTIVE" || !account.accountNumber) throw new Error("The user needs an active Paga account before payout approval.");
   if (!bank || !bank.validatedAt) throw new Error("The user needs a Paga-validated default bank account before payout approval.");
@@ -62,7 +64,11 @@ export async function approvePagaWithdrawal(input: { requestId: string; reviewer
     const reservations = await tx.withdrawalRequest.findMany({ where: { ...(request.organisationId ? { organisationId: request.organisationId } : { userId: request.userId, organisationId: null }), currency: "NGN", status: { in: ["PENDING_REVIEW", "APPROVED", "PROCESSING"] }, id: { not: request.id } }, select: { amount: true } });
     const reservedMinor = reservations.reduce((sum, item) => sum + BigInt(item.amount) * BigInt(100), BigInt(0));
     if (payoutAmountMinor > balanceMinor - reservedMinor) throw new Error("The Paga balance no longer covers this withdrawal after other reserved requests.");
-    const changed = await tx.withdrawalRequest.updateMany({ where: { id: request.id, status: "PENDING_REVIEW", reviewAfter: { lte: new Date() } }, data: { status: "PROCESSING", reviewedAt: new Date(), reviewerId: input.reviewerId, reviewNote: input.note } });
+    const changed = await tx.withdrawalRequest.updateMany({ where: {
+      id: request.id, status: "PENDING_REVIEW", reviewAfter: { lte: new Date() },
+      userId: request.userId, organisationId: request.organisationId, amount: request.amount,
+      currency: request.currency, pagaBankDestinationId: bank.id,
+    }, data: { status: "PROCESSING", reviewedAt: new Date(), reviewerId: input.reviewerId, reviewNote: input.note } });
     if (changed.count !== 1) throw new Error("This withdrawal has already been reviewed.");
     const current = await tx.pagaPayout.findUnique({ where: { withdrawalRequestId: request.id } });
     const created = current ?? await tx.pagaPayout.create({ data: { withdrawalRequestId: request.id, accountId: account.id, bankDestinationId: bank.id, currency: "NGN", amountMinor: payoutAmountMinor, chargeReference, payoutReference, chargeStartedAt: new Date() } });

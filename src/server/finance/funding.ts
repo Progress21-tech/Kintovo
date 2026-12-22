@@ -78,6 +78,18 @@ export function factsOf(funding: Pick<Funding, "id" | "assetCode" | "milestoneAm
   return { id: funding.id, assetCode: funding.assetCode, milestoneAmountMinor: funding.milestoneAmountMinor, platformFeeMinor: funding.platformFeeMinor, vatMinor: funding.vatMinor, businessChargesMinor: funding.businessChargesMinor ?? BigInt(0) };
 }
 
+// Both payment paths must claim the same milestone before creating their durable record.
+export async function lockMilestonePayment(tx: Tx, milestoneId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`milestone-payment:${milestoneId}`}))`;
+}
+
+export async function hasWalletTransfer(tx: Tx, milestoneId: string) {
+  const obligation = await tx.compensationObligation.findUnique({
+    where: { milestoneId }, select: { pagaTransfer: { select: { id: true } } },
+  });
+  return Boolean(obligation?.pagaTransfer);
+}
+
 const heldMinor = (f: Pick<Funding, "milestoneAmountMinor" | "platformFeeMinor" | "vatMinor">) => f.milestoneAmountMinor + f.platformFeeMinor + f.vatMinor;
 
 /**
@@ -86,8 +98,12 @@ const heldMinor = (f: Pick<Funding, "milestoneAmountMinor" | "platformFeeMinor" 
  * is NGN only), or no approved fee snapshot. Call inside the transaction that creates the milestone.
  */
 export async function createFundingForMilestone(tx: Tx, milestoneId: string): Promise<{ funding: Funding | null; reason?: string }> {
+  await lockMilestonePayment(tx, milestoneId);
   const existing = await tx.milestoneFunding.findUnique({ where: { milestoneId } });
   if (existing) return { funding: existing };
+  if (await hasWalletTransfer(tx, milestoneId)) {
+    return { funding: null, reason: "A wallet transfer already exists for this milestone." };
+  }
   const milestone = await tx.milestone.findUnique({ where: { id: milestoneId }, select: { id: true, currency: true, amountMinor: true, platformFeeBps: true, platformFeeMinMinor: true, platformFeeMaxMinor: true, project: { select: { organisationId: true } }, assignedProfile: { select: { userId: true } } } });
   if (!milestone?.assignedProfile) return { funding: null, reason: "The milestone has no assigned professional." };
   const model = await activePaymentModel(tx, { organisationId: milestone.project.organisationId, professionalUserId: milestone.assignedProfile.userId });

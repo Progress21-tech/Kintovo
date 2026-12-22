@@ -1,3 +1,5 @@
+import { lockMilestonePayment } from "@/server/finance/funding";
+import { obligationPaidByWallet } from "@/server/wallet";
 import { randomBytes } from "node:crypto";
 import { db } from "@/server/db";
 import { transferPagaSubsidiaryAccount } from "@/server/paga";
@@ -45,10 +47,9 @@ export async function transferApprovedMilestoneCompensation(obligationId: string
           },
         },
       },
-      pagaTransfer: true,
     },
   });
-  if (!obligation || obligation.simulated || obligation.status === "PROVIDER_CONFIRMED_PAID") return;
+  if (!obligation || obligation.simulated || obligation.status !== "PENDING") return;
   if (obligation.currency !== "NGN") {
     await db.compensationObligation.update({ where: { id: obligation.id }, data: { failureReason: "Paga subsidiary-account transfers support NGN only. This obligation needs a supported NGN agreement or a different approved payment rail." } });
     return;
@@ -64,9 +65,19 @@ export async function transferApprovedMilestoneCompensation(obligationId: string
   }
 
   const amountMinor = BigInt(obligation.amount) * BigInt(100);
-  let transfer = obligation.pagaTransfer;
-  if (!transfer) {
-    transfer = await db.pagaCompensationTransfer.create({
+  // Staff retries and outbox delivery share the same guard. Commit before calling Paga.
+  const transfer = await db.$transaction(async (tx) => {
+    if (obligation.milestoneId) await lockMilestonePayment(tx, obligation.milestoneId);
+    const current = await tx.compensationObligation.findUniqueOrThrow({
+      where: { id: obligationId }, include: { pagaTransfer: true },
+    });
+    if (current.status !== "PENDING" || current.simulated || current.currency !== "NGN" ||
+        current.amount !== obligation.amount || current.recipientId !== obligation.recipientId ||
+        current.milestoneId !== obligation.milestoneId || current.projectId !== obligation.projectId ||
+        current.attributionId !== obligation.attributionId || current.campaignCreatorId !== obligation.campaignCreatorId ||
+        !(await obligationPaidByWallet(obligationId, tx))) return null;
+    if (current.pagaTransfer) return current.pagaTransfer;
+    return tx.pagaCompensationTransfer.create({
       data: {
         obligationId: obligation.id,
         sourceAccountId: source.id,
@@ -75,8 +86,8 @@ export async function transferApprovedMilestoneCompensation(obligationId: string
         amountMinor,
       },
     });
-  }
-  if (transfer.completedAt) return;
+  });
+  if (!transfer || transfer.completedAt) return;
   if (transfer.amountMinor !== amountMinor || transfer.sourceAccountId !== source.id || transfer.destinationAccountId !== destination.id) {
     await db.pagaCompensationTransfer.update({ where: { id: transfer.id }, data: { failureReason: "Transfer details no longer match the approved obligation. Finance review is required." } });
     return;

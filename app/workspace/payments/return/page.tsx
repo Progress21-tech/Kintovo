@@ -24,11 +24,12 @@ export default async function PaymentReturnPage({ searchParams }: { searchParams
   try {
     outcome = (await syncPaymentAttempt(attempt.id)).outcome;
   } catch {
-    return page("Checking your payment", "We couldn't reach the payment provider just now. Your payment is safe; its status will update shortly on the Payments page.", "notice");
+    return page("Checking your payment", "We couldn't verify this payment. Check Payments or contact Finance before trying again.", "notice");
   }
   if (outcome === "SUCCEEDED") return page("Payment received", "Thank you. Your payment for this milestone was received. Paystack settles the professional's share to their bank account on its settlement schedule; Kintovo marks the milestone as paid out once that is confirmed.", "form-success");
-  if (outcome === "PENDING") return page("Payment in progress", "Paystack hasn't confirmed the payment yet. This page and the Payments page update once it does.", "notice");
-  if (outcome === "DUPLICATE") return page("Already paid", "This milestone had already been paid, so this second payment will be refunded to you. Our finance team has been alerted.", "notice");
-  if (outcome === "MISMATCH") return page("Payment on hold", "The amount Paystack reported doesn't match this milestone. Our finance team will review it; you don't need to pay again.", "form-alert");
-  return page("Payment didn't go through", "No money was taken for this attempt. You can try again from the Payments page.", "form-alert");
+  if (outcome === "PENDING") return page("Payment in progress", "Paystack hasn't confirmed the payment yet. Use Check payment status in Payments before trying again.", "notice");
+  if (outcome === "DUPLICATE") return page("Already paid", "A second payment was recorded for this milestone. Contact Finance to review the duplicate and its refund status.", "notice");
+  if (outcome === "MISMATCH") return page("Payment on hold", "Paystack did not confirm the expected amount, currency or recipient. Contact Finance before trying again.", "form-alert");
+  if (outcome === "REVERSED") return page("Payment reversed", "Paystack reported a reversal. Finance must review the payment before you try again.", "form-alert");
+  return page("Payment incomplete", "Check the current status in Payments before trying again.", "form-alert");
 }

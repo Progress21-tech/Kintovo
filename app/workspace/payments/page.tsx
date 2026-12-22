@@ -28,12 +28,13 @@ export default async function PaymentsPage() {
       {fundings.length ? fundings.map((item) => {
         const attempt = item.paymentAttempts[0];
         const payable = payableOrgs.has(item.organisationId) && !item.holdReason && (item.status === "DUE" || item.status === "PAYMENT_FAILED");
-        const continueUrl = item.status === "PAYMENT_INITIATED" && attempt?.authorizationUrl && ["INITIALIZED", "PENDING"].includes(attempt.status) ? attempt.authorizationUrl : null;
+        const resumable = payableOrgs.has(item.organisationId) && !item.holdReason &&
+          item.status === "PAYMENT_INITIATED" && attempt && ["CREATED", "INITIALIZED", "PENDING"].includes(attempt.status);
         return <article className="panel" key={item.id}>
           <div className="panel-header"><div><h2>{item.milestone.title}</h2><span className="field-note">{item.milestone.project.title} · {item.reference}</span></div><span className={`status-pill ${["COLLECTED", "PAID_TO_PROFESSIONAL"].includes(item.status) ? "green" : item.status === "DUE" ? "blue" : "amber"}`}>{FUNDING_LABEL[item.status] ?? item.status}</span></div>
           <div className="panel-content">
             <ul className="review-history">
-              <li><div><strong>Milestone (paid to the professional in full)</strong></div><span>{formatNaira(item.milestoneAmountMinor)}</span></li>
+              <li><div><strong>Agreed professional fee</strong></div><span>{formatNaira(item.milestoneAmountMinor)}</span></li>
               <li><div><strong>Kintovo fee</strong><small>{item.platformFeeBps !== null ? `${(item.platformFeeBps / 100).toFixed(2)}% agreed when the agreement was accepted` : ""}</small></div><span>{formatNaira(item.platformFeeMinor)}</span></li>
               {item.vatMinor > BigInt(0) && <li><div><strong>VAT on the fee</strong></div><span>{formatNaira(item.vatMinor)}</span></li>}
               {item.businessChargesMinor > BigInt(0) && <li><div><strong>Payment charges</strong></div><span>{formatNaira(item.businessChargesMinor)}</span></li>}
@@ -42,8 +43,12 @@ export default async function PaymentsPage() {
             {item.holdReason && <p className="form-alert">This payment is on hold for review by our finance team.</p>}
             {attempt?.status === "FAILED" && attempt.failureReason && <p className="field-note">Last attempt: {attempt.failureReason}</p>}
             <div className="finance-actions">
-              {payable && <form action={payMilestoneAction}><input type="hidden" name="fundingId" value={item.id} /><SubmitButton className="button button-primary" pendingLabel="Opening checkout…">{item.status === "PAYMENT_FAILED" ? "Try paying again" : `Pay ${formatNaira(item.totalDueMinor)}`}</SubmitButton></form>}
-              {continueUrl && payableOrgs.has(item.organisationId) && <a className="button button-primary" href={continueUrl} rel="noopener noreferrer">Continue to payment</a>}
+              {(payable || resumable) && <form action={payMilestoneAction}>
+                <input type="hidden" name="fundingId" value={item.id} />
+                <SubmitButton className="button button-primary" pendingLabel="Opening checkout…">
+                  {resumable ? "Continue to payment" : item.status === "PAYMENT_FAILED" ? "Try paying again" : `Pay ${formatNaira(item.totalDueMinor)}`}
+                </SubmitButton>
+              </form>}
               {attempt && ["CREATED", "INITIALIZED", "PENDING", "ABANDONED"].includes(attempt.status) && payableOrgs.has(item.organisationId) && <form action={checkPaymentAction}><input type="hidden" name="attemptId" value={attempt.id} /><SubmitButton className="button button-secondary button-small" pendingLabel="Checking status…">Check payment status</SubmitButton></form>}
             </div>
           </div>
