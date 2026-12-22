@@ -72,6 +72,14 @@ if (MODE === "sandbox") {
   record(await has(finance, "text=Milestone collections are unavailable for this account"), "production: collections page says sandbox is off");
 }
 
+// The auth service may use a different canonical host from the browser.
+await buyer.locator(".signout-button").click();
+await buyer.waitForURL(new URL("/", BASE).href, { timeout: 15000 });
+const sessionResponse = await buyer.request.get(new URL("/api/auth/session", BASE).href);
+record(sessionResponse.ok() && !(await sessionResponse.json())?.user, "sign-out clears the session on the current host");
+await buyer.goto(new URL("/workspace", BASE).href);
+record(new URL(buyer.url()).pathname === "/sign-in", "signed-out buyer cannot return to workspace");
+
 const pages = [specialist, buyer, finance, admin];
 record(pages.every((p) => p.errors.length === 0), "no HTTP 5xx", pages.flatMap((p) => p.errors).join(", "));
 record(pages.every((p) => p.providerCalls.length === 0), "the browser made no Paystack or Prembly request", pages.flatMap((p) => p.providerCalls).join(", "));
