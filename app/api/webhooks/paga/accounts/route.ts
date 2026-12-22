@@ -13,17 +13,11 @@ function rawJsonNumber(rawBody: string, key: string) {
   return match?.[1];
 }
 
-function amountToMinor(amount: unknown) {
-  if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) return null;
-  const minor = Math.round(amount * 100);
-  if (!Number.isSafeInteger(minor) || minor <= 0) return null;
-  return BigInt(minor);
-}
-
 function formattedAmountToMinor(amount: unknown) {
-  if (typeof amount !== "string" || !/^\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?$|^\d+(?:\.\d{1,2})?$/.test(amount)) return null;
-  const value = Number(amount.replaceAll(",", ""));
-  return amountToMinor(value);
+  if (typeof amount !== "string" || !/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(amount)) return null;
+  const [whole, fraction = ""] = amount.replaceAll(",", "").split(".");
+  const value = BigInt(whole) * BigInt(100) + BigInt(fraction.padEnd(2, "0"));
+  return value > BigInt(0) && value <= BigInt("9223372036854775807") ? value : null;
 }
 
 async function handleOperationNotification(body: Record<string, unknown>) {
@@ -48,9 +42,9 @@ async function handleOperationNotification(body: Record<string, unknown>) {
   const account = await db.pagaAccount.findFirst({ where: { accountReference: body.accountReference, accountNumber: body.accountNumber }, select: { id: true, status: true } });
   if (!account || account.status !== "ACTIVE") return NextResponse.json({ status: "UNKNOWN_ACCOUNT" }, { status: 404 });
   const payout = event === "SUBSIDIARY_ACCOUNT_CHARGE_COMPLETE"
-    ? await db.pagaPayout.findUnique({ where: { chargeReference: body.externalReferenceNumber as string }, select: { id: true, accountId: true, withdrawalRequestId: true } })
+    ? await db.pagaPayout.findUnique({ where: { chargeReference: body.externalReferenceNumber as string }, select: { id: true, accountId: true, withdrawalRequestId: true, amountMinor: true } })
     : null;
-  if (payout && payout.accountId !== account.id) return NextResponse.json({ status: "PAYOUT_ACCOUNT_MISMATCH" }, { status: 409 });
+  if (payout && (payout.accountId !== account.id || payout.amountMinor !== amountMinor)) return NextResponse.json({ status: "PAYOUT_ACCOUNT_MISMATCH" }, { status: 409 });
   const reimbursement = event === "SUBSIDIARY_ACCOUNT_TOP_UP_COMPLETE"
     ? await db.pagaPayout.findUnique({ where: { reimbursementReference: body.externalReferenceNumber as string }, include: { withdrawalRequest: true } })
     : null;
@@ -65,11 +59,8 @@ async function handleOperationNotification(body: Record<string, unknown>) {
   if (compensationTransfer && (compensationTransfer.sourceAccountId !== account.id || compensationTransfer.amountMinor !== amountMinor)) {
     return NextResponse.json({ status: "TRANSFER_ACCOUNT_OR_AMOUNT_MISMATCH" }, { status: 409 });
   }
-  const ledgerAmountMinor = event === "SUBSIDIARY_ACCOUNT_CHARGE_COMPLETE" && typeof body.totalDebitAmount === "number"
-    ? amountToMinor(body.totalDebitAmount)
-    : amountMinor;
-  if (!ledgerAmountMinor) return NextResponse.json({ status: "INVALID_AMOUNT" }, { status: 400 });
-
+  // totalDebitAmount and fee are outside the signed fields. Record only signed principal.
+  const ledgerAmountMinor = amountMinor;
   try {
     if (event === "SUBSIDIARY_ACCOUNT_TOP_UP_COMPLETE") {
       // A historical USD top-up may already have reached Paga. Finance reconciles it without
@@ -96,14 +87,14 @@ async function handleOperationNotification(body: Record<string, unknown>) {
           currency: "NGN",
           providerTransactionId: body.externalReferenceNumber as string,
           providerEventId: body.notificationId as string,
-          metadata: JSON.parse(JSON.stringify({ event, fee: body.fee ?? null, transactionDate: body.transactionDate })),
+          metadata: JSON.parse(JSON.stringify({ event, transactionDate: body.transactionDate })),
         },
       });
       await tx.pagaAccount.update({
         where: { id: account.id },
         data: {
-          ...(compensationTransfer ? { lastBalanceMinor: null, lastBalanceSyncedAt: null } : expectedType === "CREDIT" ? { lastBalanceMinor: { increment: amountMinor } } : { lastBalanceMinor: { decrement: ledgerAmountMinor } }),
-          ...(!compensationTransfer ? { lastBalanceSyncedAt: new Date() } : {}),
+          // A callback may arrive after a balance refresh. Never add the same funds twice.
+          lastBalanceMinor: null, lastBalanceSyncedAt: null,
         },
       });
       if (compensationTransfer) await tx.pagaAccount.update({ where: { id: compensationTransfer.destinationAccountId }, data: { lastBalanceMinor: null, lastBalanceSyncedAt: null } });
@@ -178,7 +169,10 @@ export async function POST(request: Request) {
   if (body.statusCode !== "0" || typeof body.fundingTransactionReference !== "string" || !body.fundingTransactionReference.trim()) {
     return NextResponse.json({ status: "SUCCESS" });
   }
-  const amountMinor = amountToMinor(body.amount);
+  const amountMinor = formattedAmountToMinor(amountLexeme);
+  if (typeof body.amount !== "number" || body.amount !== Number(amountLexeme) || !transactionReference?.trim()) {
+    return NextResponse.json({ status: "INVALID" }, { status: 400 });
+  }
   if (!amountMinor) return NextResponse.json({ status: "INVALID" }, { status: 400 });
 
   const account = await db.pagaAccount.findUnique({ where: { accountNumber }, select: { id: true, status: true, currency: true } });
@@ -198,10 +192,10 @@ export async function POST(request: Request) {
           currency: "NGN",
           providerTransactionId: body.fundingTransactionReference as string,
           providerEventId: typeof transactionReference === "string" ? transactionReference : null,
-          metadata: JSON.parse(JSON.stringify({ fundingPaymentReference: body.fundingPaymentReference ?? null, payerDetails: body.payerDetails ?? null, narration: body.narration ?? null })),
+
         },
       });
-      await tx.pagaAccount.update({ where: { id: account.id }, data: { lastBalanceMinor: { increment: amountMinor }, lastBalanceSyncedAt: new Date() } });
+      await tx.pagaAccount.update({ where: { id: account.id }, data: { lastBalanceMinor: null, lastBalanceSyncedAt: null } });
     });
   } catch (error) {
     // Paga retries with the same transaction reference. A unique conflict means

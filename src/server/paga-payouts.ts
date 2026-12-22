@@ -1,3 +1,4 @@
+import { beneficiaryError, verifiedBeneficiary } from "@/server/wallet-beneficiary";
 import { randomBytes } from "node:crypto";
 import { db } from "@/server/db";
 import { chargePagaSubsidiaryAccount, depositPagaToBank, getPagaBankTransferStatus, getPagaBusinessAccountBalance, getPagaSubsidiaryAccountBalance, topUpPagaSubsidiaryAccount, validatePagaBankAccount } from "@/server/paga";
@@ -46,6 +47,8 @@ export async function approvePagaWithdrawal(input: { requestId: string; reviewer
   if (bank && (bank.organisationId ?? null) !== (request.organisationId ?? null)) throw new Error("The bank account does not belong to the wallet being withdrawn from.");
   if (!account || account.status !== "ACTIVE" || !account.accountNumber) throw new Error("The user needs an active Paga account before payout approval.");
   if (!bank || !bank.validatedAt) throw new Error("The user needs a Paga-validated default bank account before payout approval.");
+  const owner = request.organisationId ? { kind: "organisation" as const, id: request.organisationId } : { kind: "user" as const, id: request.userId };
+  if (!(await verifiedBeneficiary(owner, bank.accountHolderName))) throw new Error(beneficiaryError);
   // Confirm the stored ciphertext can be opened before taking funds from the user's Paga balance.
   decryptPagaBankAccountNumber(bank.accountNumberCipher);
 
@@ -99,7 +102,7 @@ export async function approvePagaWithdrawal(input: { requestId: string; reviewer
 export async function startPagaBankTransfer(payoutId: string) {
   const payout = await db.pagaPayout.findUnique({
     where: { id: payoutId },
-    include: { withdrawalRequest: { select: { id: true, status: true } }, bankDestination: true },
+    include: { withdrawalRequest: { select: { id: true, status: true, userId: true, organisationId: true } }, bankDestination: true },
   });
   if (!payout || payout.withdrawalRequest.status !== "PROCESSING" || !payout.chargeCompletedAt || payout.payoutTransactionId) return;
   const callbackUrl = process.env.PAGA_PAYOUT_CALLBACK_URL?.trim();
@@ -112,6 +115,10 @@ export async function startPagaBankTransfer(payoutId: string) {
   let estimatedFeeMinor: bigint;
   let estimatedVatMinor: bigint;
   try {
+    const { organisationId, userId } = payout.withdrawalRequest;
+    const owner = organisationId ? { kind: "organisation" as const, id: organisationId } : { kind: "user" as const, id: userId };
+    if (payout.bankDestination.organisationId !== organisationId || (!organisationId && payout.bankDestination.userId !== userId)
+      || !(await verifiedBeneficiary(owner, payout.bankDestination.accountHolderName))) throw new Error(beneficiaryError);
     const accountNumber = decryptPagaBankAccountNumber(payout.bankDestination.accountNumberCipher);
     const amountNgn = minorToNgn(payout.amountMinor);
     const validation = await validatePagaBankAccount({ referenceNumber: newReference("KNTVAL"), amountNgn, bankPublicId: payout.bankDestination.bankPublicId, accountNumber });
@@ -164,18 +171,10 @@ export async function startPagaBankTransfer(payoutId: string) {
 }
 
 export async function reconcilePagaBankTransfer(payoutId: string, reviewerId: string) {
-  let payout = await db.pagaPayout.findUnique({ where: { id: payoutId }, include: { withdrawalRequest: true, account: true } });
+  const payout = await db.pagaPayout.findUnique({ where: { id: payoutId }, include: { withdrawalRequest: true, account: true } });
   if (!payout || payout.withdrawalRequest.status !== "PROCESSING") throw new Error("This payout is not ready for provider reconciliation.");
   if (!payout.chargeCompletedAt) {
-    // Paga documents retries with the same subsidiary-operation reference as idempotent.
-    // Never mint a new charge reference while the result of the first call is uncertain.
-    const retriedCharge = await chargePagaSubsidiaryAccount({ accountReference: payout.account.accountReference, referenceNumber: payout.chargeReference, amountNgn: minorToNgn(payout.amountMinor), narration: `Approved withdrawal ${payout.withdrawalRequestId}`.slice(0, 100) });
-    if (String(retriedCharge.statusCode) !== "0") {
-      const message = typeof retriedCharge.statusMessage === "string" ? retriedCharge.statusMessage.slice(0, 500) : "Paga has not confirmed the account charge. Keep the withdrawal reserved and wait for its callback.";
-      await db.pagaPayout.update({ where: { id: payout.id }, data: { failureReason: message } });
-      return { confirmed: false, message };
-    }
-    payout = await db.pagaPayout.update({ where: { id: payout.id }, data: { chargeCompletedAt: new Date(), chargeTransactionId: typeof retriedCharge.transactionId === "string" ? retriedCharge.transactionId : null, failureReason: null }, include: { withdrawalRequest: true, account: true } });
+    return { confirmed: false, message: "Charge unconfirmed. Check the Paga record and await the signed callback. No second charge was sent." };
   }
   if (!payout.payoutStartedAt) {
     await startPagaBankTransfer(payout.id);
@@ -183,10 +182,23 @@ export async function reconcilePagaBankTransfer(payoutId: string, reviewerId: st
     if (!refreshed?.payoutStartedAt) return { confirmed: false, message: refreshed?.failureReason ?? "Paga confirmed the subsidiary-account charge. The bank payout is still waiting for its validation and balance checks." };
     return { confirmed: false, message: "Paga confirmed the subsidiary-account charge and the bank payout was submitted. Reconcile it using the same reference." };
   }
+  return confirmPagaSettlement(payout.id, reviewerId);
+}
+
+// The webhook can only query an existing payout. Never initiate a charge or a retry here.
+export async function confirmPagaSettlement(payoutId: string, reviewerId: string | null, callbackTransactionId?: string) {
+  const payout = await db.pagaPayout.findUniqueOrThrow({ where: { id: payoutId }, include: { withdrawalRequest: true } });
+  if (!payout.chargeCompletedAt || !payout.payoutStartedAt || payout.reimbursedAt || payout.withdrawalRequest.status !== "PROCESSING") {
+    return { confirmed: false, message: "No submitted payout awaiting confirmation." };
+  }
   const status = await getPagaBankTransferStatus(payout.payoutReference);
-  if (Number(status.responseCode) !== 0) throw new Error(typeof status.message === "string" ? status.message : "Paga could not confirm this transaction status.");
+  if (String(status.responseCode) !== "0") throw new Error(typeof status.message === "string" ? status.message : "Paga could not confirm this transaction status.");
   const amountMinor = ngnToMinor(status.amount as string | number | undefined);
-  if (status.transactionType !== "USER_SEND_CASH_TO_BANK_ACCOUNT_SETTLED" || status.currency !== "NGN" || status.reversalId || amountMinor !== payout.amountMinor) {
+  if (typeof status.transactionId !== "string" || !status.transactionId.trim()
+    || (callbackTransactionId !== undefined && callbackTransactionId !== status.transactionId)
+    || (payout.payoutTransactionId && payout.payoutTransactionId !== status.transactionId)
+    || (status.referenceNumber !== undefined && status.referenceNumber !== payout.payoutReference)
+    || status.transactionType !== "USER_SEND_CASH_TO_BANK_ACCOUNT_SETTLED" || status.currency !== "NGN" || status.reversalId || amountMinor !== payout.amountMinor) {
     return { confirmed: false, message: "Paga has not confirmed a matching settled bank payout. The balance remains reserved; do not send a second payout." };
   }
   const completedAt = typeof status.dateUTC === "number" && Number.isFinite(status.dateUTC) ? new Date(status.dateUTC) : new Date();

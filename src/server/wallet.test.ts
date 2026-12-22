@@ -85,6 +85,84 @@ describe("wallet summaries (database)", { skip: !enabled && "DATABASE_URL is not
     assert.equal(w.bank?.accountNumberLast4, "1234");
   });
 
+  test("reservations survive the activity limit and incomplete transfers remain due", async () => {
+    const { walletSummary } = await import("./wallet");
+    const rows = Array.from({ length: 105 }, () => ({
+      id: randomUUID(), userId: pro, currency: "NGN", status: "PAID" as const, amount: 1, requestedAt: new Date(), reviewAfter: new Date(),
+    }));
+    await db.withdrawalRequest.createMany({ data: rows });
+    const transfer = await db.pagaCompensationTransfer.create({ data: {
+      obligationId: ids.obligations[1], sourceAccountId: orgAccount, destinationAccountId: proAccount,
+      referenceNumber: `${run}-pending`, amountMinor: BigInt(20_000_00),
+    } });
+    try {
+      const w = await walletSummary({ kind: "user", id: pro });
+      assert.equal(w.paidOutMinor, BigInt(10500));
+      assert.equal(w.reservedMinor, BigInt(10_000_00));
+      assert.equal(w.hasWithdrawalInReview, true);
+      assert.equal(w.availableMinor, BigInt(20_000_00));
+      assert.equal(w.pendingMinor, BigInt(20_000_00));
+      assert.equal((await walletSummary({ kind: "organisation", id: ids.org })).pendingMinor, w.pendingMinor);
+    } finally {
+      await db.pagaCompensationTransfer.delete({ where: { id: transfer.id } });
+      await db.withdrawalRequest.deleteMany({ where: { id: { in: rows.map(row => row.id) } } });
+    }
+  });
+
+  test("a signed Paga callback cannot settle without matching authenticated status", async () => {
+    const { POST } = await import("../../app/api/webhooks/paga/payouts/route");
+    const { pagaSha512 } = await import("./paga");
+    const config = {
+      PAGA_ENVIRONMENT: "sandbox", PAGA_ENABLE_SANDBOX: "true", PAGA_SANDBOX_SECRET_KEY: "test-secret",
+      PAGA_SANDBOX_PUBLIC_KEY: "test-public", PAGA_SANDBOX_HASH_KEY: "test-hash",
+    };
+    const old = Object.keys(config).map(key => [key, process.env[key]] as const);
+    const priorFetch = globalThis.fetch;
+    const request = await db.withdrawalRequest.create({ data: {
+      userId: pro, currency: "NGN", amount: 100, reviewAfter: new Date(0), status: "PROCESSING", pagaBankDestinationId: ids.banks[0],
+    } });
+    const payout = await db.pagaPayout.create({ data: {
+      withdrawalRequestId: request.id, accountId: proAccount, bankDestinationId: ids.banks[0],
+      amountMinor: BigInt(10000), chargeReference: `${run}-charge`, payoutReference: `${run}-pay`,
+      chargeCompletedAt: new Date(), payoutStartedAt: new Date(),
+    } });
+    try {
+      Object.assign(process.env, config);
+      const fields = { referenceNumber: payout.payoutReference, transactionDate: "2026-01-01", transactionId: "TX", amount: "100.00", sessionId: null };
+      const settled = { ...fields, responseCode: "0", currency: "NGN", transactionType: "USER_SEND_CASH_TO_BANK_ACCOUNT_SETTLED" };
+      let reply = { ...settled, transactionId: "OTHER" };
+      let queries = 0;
+      globalThis.fetch = async url => {
+        assert.match(String(url), /transactionStatus$/);
+        queries++;
+        return Response.json(reply);
+      };
+      const notify = () => POST(new Request("https://example.test/api/webhooks/paga/payouts", {
+        method: "POST", body: JSON.stringify(settled), headers: {
+          "x-paga-hash-parameters": [...Object.keys(fields), "hashKey"].join(","),
+          "x-paga-hash": pagaSha512(Object.values(fields), config.PAGA_SANDBOX_HASH_KEY),
+        },
+      }));
+      assert.equal((await notify()).status, 503);
+      assert.equal((await db.withdrawalRequest.findUniqueOrThrow({ where: { id: request.id } })).status, "PROCESSING");
+      reply = settled;
+      assert.equal((await notify()).status, 200);
+      assert.equal((await notify()).status, 200);
+      assert.equal(queries, 2);
+      assert.equal((await db.withdrawalRequest.findUniqueOrThrow({ where: { id: request.id } })).status, "PAID");
+    } finally {
+      globalThis.fetch = priorFetch;
+      for (const [key, value] of old) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      await db.notification.deleteMany({ where: { userId: pro } });
+      await db.auditLog.deleteMany({ where: { entityId: request.id } });
+      await db.pagaPayout.delete({ where: { id: payout.id } });
+      await db.withdrawalRequest.delete({ where: { id: request.id } });
+    }
+  });
+
   test("business wallet: balance, due for approved work, paid to talent, deposits; nothing from the Specialist's own withdrawals", async () => {
     const { walletSummary } = await import("./wallet");
     const w = await walletSummary({ kind: "organisation", id: ids.org });
@@ -158,6 +236,41 @@ describe("wallet summaries (database)", { skip: !enabled && "DATABASE_URL is not
     assert.equal(await db.pagaAccountLedgerEntry.count({ where: { accountId: account.id, reference: collection.topUpReference } }), 0);
     assert.equal((await db.pagaAccount.findUniqueOrThrow({ where: { id: account.id } })).lastBalanceMinor, account.lastBalanceMinor);
     assert.equal(fetch.mock.callCount(), 0);
+  });
+
+  test("funding callbacks preserve exact kobo, ignore replays and invalidate stale balances", async () => {
+    const { POST } = await import("@/app/api/webhooks/paga/accounts/route");
+    const { pagaSha512 } = await import("./paga");
+    const account = await db.pagaAccount.findUniqueOrThrow({ where: { id: orgAccount } });
+    const env = {
+      PAGA_ENVIRONMENT: "sandbox", PAGA_ENABLE_SANDBOX: "true", PAGA_SANDBOX_PUBLIC_KEY: "fixture-public",
+      PAGA_SANDBOX_SECRET_KEY: "fixture-secret", PAGA_SANDBOX_HASH_KEY: "fixture-hash",
+    };
+    const original = new Map(Object.keys(env).map(key => [key, process.env[key]]));
+    try {
+      Object.assign(process.env, env);
+      const notify = (amount: number) => {
+        const fields = { transactionReference: `${run}-notification`, transactionDate: "2026-01-01", amount, accountNumber: account.accountNumber, timestamp: "1234" };
+        return POST(new Request("https://example.test/api/webhooks/paga/accounts", {
+          method: "POST", headers: {
+            "x-paga-hash-v3-parameters": Object.keys(fields).join(","),
+            "x-paga-hash-v3": pagaSha512(Object.values(fields), env.PAGA_SANDBOX_HASH_KEY),
+          },
+          body: JSON.stringify({ ...fields, statusCode: "0", fundingTransactionReference: `${run}-funding` }),
+        }));
+      };
+      assert.equal((await notify(50.001)).status, 400);
+      assert.equal((await notify(50.01)).status, 200);
+      assert.equal((await notify(50.01)).status, 200);
+      const entries = await db.pagaAccountLedgerEntry.findMany({ where: { accountId: account.id, reference: `${run}-funding` } });
+      assert.deepEqual(entries.map(row => row.amountMinor), [BigInt(5001)]);
+      const { walletSummary } = await import("./wallet");
+      assert.equal((await walletSummary({ kind: "organisation", id: ids.org })).availableMinor, null);
+    } finally {
+      for (const [key, value] of original) {
+        if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      }
+    }
   });
 
   test("wallet set-up checklist: not verified, wallet open, bank linked", async () => {

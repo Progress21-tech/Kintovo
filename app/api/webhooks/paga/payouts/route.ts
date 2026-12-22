@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/server/db";
 import { getPagaConfiguration, verifyPagaSha512 } from "@/server/paga";
-import { ngnToMinor } from "@/server/paga-payouts";
+import { confirmPagaSettlement, ngnToMinor } from "@/server/paga-payouts";
 
 const payoutHashFields = ["referenceNumber", "transactionDate", "transactionId", "amount", "sessionId"] as const;
 
@@ -39,24 +39,14 @@ export async function POST(request: Request) {
     await db.auditLog.create({ data: { actorId: null, action: "PAGA_LATE_SETTLEMENT_AFTER_REIMBURSEMENT", entityType: "WithdrawalRequest", entityId: payout.withdrawalRequestId, metadata: { payoutReference: payout.payoutReference, transactionId: body.transactionId } } });
     return NextResponse.json({ status: "SUCCESS" });
   }
-  const paidAmountMinor = ngnToMinor(body.amount);
-  const confirmed = String(body.responseCode) === "0"
-    && body.transactionType === "USER_SEND_CASH_TO_BANK_ACCOUNT_SETTLED"
-    && body.currency === "NGN"
-    && !body.reversalId
-    && paidAmountMinor === payout.amountMinor;
-
-  if (!confirmed) {
-    await db.pagaPayout.update({ where: { id: payout.id }, data: { payoutTransactionId: body.transactionId, failureReason: String(body.responseCode) === "0" ? "Paga callback did not match the expected settled NGN payout. Reconcile in Paga before releasing the reserved balance." : typeof body.message === "string" ? body.message.slice(0, 500) : "Paga reported a non-settled payout. Finance reconciliation is required." } });
-    return NextResponse.json({ status: "SUCCESS" });
+  if (ngnToMinor(body.amount as string | number) !== payout.amountMinor || !body.transactionId.trim()) {
+    return NextResponse.json({ status: "INVALID" }, { status: 400 });
   }
-
-  const completedAt = new Date(body.transactionDate);
-  await db.$transaction(async (tx) => {
-    const changed = await tx.withdrawalRequest.updateMany({ where: { id: payout.withdrawalRequestId, status: "PROCESSING" }, data: { status: "PAID" } });
-    if (changed.count !== 1) return;
-    await tx.pagaPayout.update({ where: { id: payout.id }, data: { payoutTransactionId: body.transactionId as string, payoutCompletedAt: Number.isNaN(completedAt.getTime()) ? new Date() : completedAt, failureReason: null } });
-    await tx.notification.create({ data: { category: "PAYMENT", userId: payout.withdrawalRequest.userId, title: "Withdrawal paid", body: "Paga confirmed that your bank payout settled." } });
-  });
-  return NextResponse.json({ status: "SUCCESS" });
+  try {
+    const result = await confirmPagaSettlement(payout.id, null, body.transactionId);
+    if (!result.confirmed) return NextResponse.json({ status: "PENDING" }, { status: 503 });
+    return NextResponse.json({ status: "SUCCESS" });
+  } catch {
+    return NextResponse.json({ status: "PENDING" }, { status: 503 });
+  }
 }

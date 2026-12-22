@@ -37,7 +37,7 @@ export default async function BusinessWalletPage() {
     ]} />
 
     <section className="metric-grid wallet-stats" aria-label="Wallet summary">
-      <StatCard tone="primary" label="Wallet balance" value={naira(w.availableMinor ?? (setup.walletOpen ? BigInt(0) : null))} note={w.account?.lastBalanceSyncedAt ? `Updated ${w.account.lastBalanceSyncedAt.toLocaleString("en-NG")}` : "Refresh to see your latest balance"} />
+      <StatCard tone="primary" label="Available balance" value={naira(w.availableMinor)} note={w.account?.lastBalanceSyncedAt ? `Updated ${w.account.lastBalanceSyncedAt.toLocaleString("en-NG")}` : "Refresh to see your latest balance"} />
       <StatCard tone={shortfall ? "warn" : undefined} label="Due for approved work" value={naira(w.pendingMinor)} note={shortfall ? `Add ${naira(shortfall)} to cover it` : "Paid from your wallet automatically"} />
       <StatCard label="Paid to talent" value={naira(w.totalOutMinor)} note="Completed payments for approved work" />
       <StatCard label="Withdrawn to bank" value={naira(w.paidOutMinor)} note={w.reservedMinor > BigInt(0) ? `${naira(w.reservedMinor)} withdrawal in progress` : "Unused funds returned to your bank"} />

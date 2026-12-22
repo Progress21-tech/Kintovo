@@ -202,7 +202,7 @@ export async function syncPaymentAttempt(attemptId: string, options: { eventId?:
       if (other) {
         await tx.paymentAttempt.update({ where: { id: attempt.id }, data: { status: "DUPLICATE", paidAt: reported.paidAt ?? now, providerTransactionId: reported.providerTransactionId, providerFeesMinor: reported.feesMinor, failureReason: "A second successful payment for a milestone that was already paid. Refund it to the business." } });
         for (const journal of duplicatePaymentEntries(factsOf(funding), reported.amountMinor ?? attempt.amountMinor, attempt.reference, now)) await postJournalInTx(tx, journal);
-        await tx.milestoneFunding.update({ where: { id: funding.id }, data: { holdReason: "DUPLICATE_PAYMENT" } });
+        await tx.milestoneFunding.updateMany({ where: { id: funding.id, holdReason: null }, data: { holdReason: "DUPLICATE_PAYMENT" } });
         await tx.auditLog.create({ data: { action: "PAYMENT_DUPLICATE_DETECTED", entityType: "PaymentAttempt", entityId: attempt.id, metadata: { fundingId: funding.id, firstAttemptId: other.id, amountMinor: (reported.amountMinor ?? attempt.amountMinor).toString(), note: "The professional's subaccount was also paid twice; recovering that share needs Finance." } } });
         return "DUPLICATE";
       }
@@ -263,10 +263,15 @@ export async function confirmProfessionalSettlement(fundingId: string, actorId: 
   const reference = settlementReference.trim();
   if (!/^[A-Za-z0-9_\-:.]{3,100}$/.test(reference)) throw new CollectionError("Enter the processor's settlement reference.");
   return db.$transaction(async (tx) => {
+    await lockCollection(tx, fundingId);
     const funding = await tx.milestoneFunding.findUniqueOrThrow({ where: { id: fundingId } });
     assertNotEscrow(funding);
     if (funding.status !== "COLLECTED") throw new CollectionError(`Only a collected payment can be confirmed as settled; this one is ${funding.status}.`);
     if (funding.holdReason) throw new CollectionError("This payment is on hold; resolve the hold first.");
+    const refund = await tx.paymentRefund.findFirst({
+      where: { attempt: { fundingId, status: "SUCCEEDED" }, status: { in: LIVE_REFUND } }, select: { id: true },
+    });
+    if (refund) throw new CollectionError("Reconcile the refund before confirming settlement.");
     const updated = await move(tx, funding, "PAID_TO_PROFESSIONAL", { reason: "Finance confirmed the professional's settlement.", actorId, providerEventId: `settlement:${reference}`, patch: { releasedMinor: funding.milestoneAmountMinor }, metadata: { settlementReference: reference } });
     await tx.auditLog.create({ data: { actorId, action: "PAYMENT_SETTLEMENT_CONFIRMED", entityType: "MilestoneFunding", entityId: funding.id, metadata: { settlementReference: reference } } });
     return updated;
@@ -318,9 +323,12 @@ export async function requestCollectionRefund(fundingId: string, input: { idempo
       }
       return existing;
     }
+    await lockCollection(tx, fundingId);
     const funding = await tx.milestoneFunding.findUniqueOrThrow({ where: { id: fundingId } });
     assertNotEscrow(funding);
-    if (!["COLLECTED", "PAID_TO_PROFESSIONAL"].includes(funding.status)) throw new CollectionError(`A refund needs a collected payment; this one is ${funding.status}.`);
+    if (funding.holdReason) throw new CollectionError("Resolve the payment hold before refunding.");
+    if (funding.status === "PAID_TO_PROFESSIONAL") throw new CollectionError("This payment has settled. Finance must review recovery before refunding.");
+    if (funding.status !== "COLLECTED") throw new CollectionError(`A refund needs a collected payment; this one is ${funding.status}.`);
     const attempt = await tx.paymentAttempt.findFirst({ where: { fundingId, status: "SUCCEEDED" }, orderBy: { paidAt: "desc" } });
     if (!attempt) throw new CollectionError("No successful payment was found for this milestone.");
     const { row, full, created } = await createRefund(tx, attempt, input);
@@ -371,6 +379,9 @@ export async function submitRefund(refundId: string, now = new Date()) {
   if (!claimed) return (await db.paymentRefund.findUniqueOrThrow({ where: { id: refund.id } })).status;
   try {
     const result = await processor().refund({ transactionReference: refund.attempt.reference, amountMinor: refund.amountMinor, assetCode: refund.assetCode, note: `Kintovo refund ${refund.id}`, reference: refund.id });
+    if (!result.providerRefundId || result.transactionReference !== refund.attempt.reference || result.amountMinor !== refund.amountMinor) {
+      return applyRefundState(refund.id, "NEEDS_ATTENTION", null, "unverified", "Check the provider refund ID, original reference and amount before linking.");
+    }
     return applyRefundState(refund.id, result.state, result.providerRefundId, result.providerStatus);
   } catch (error) {
     // Timeout or 5xx: the processor may or may not have created it. Stay UNCERTAIN; look it up later.
@@ -390,11 +401,12 @@ async function resolveUncertainRefund(refund: PaymentRefund & { attempt: Payment
     throw error;
   }
   const linked = new Set((await db.paymentRefund.findMany({ where: { attemptId: refund.attemptId, providerRefundId: { not: null } }, select: { providerRefundId: true } })).map((r) => r.providerRefundId));
-  const found = remote.find((r) => r.transactionReference === refund.attempt.reference && r.amountMinor === refund.amountMinor && !linked.has(r.providerRefundId));
+  const matches = remote.filter((r) => r.providerRefundId && r.transactionReference === refund.attempt.reference && r.amountMinor === refund.amountMinor && !linked.has(r.providerRefundId));
+  const found = matches.length === 1 ? matches[0] : null;
   if (found) return applyRefundState(refund.id, found.state, found.providerRefundId, found.providerStatus);
   if (now.getTime() - refund.createdAt.getTime() < UNCERTAIN_REFUND_GRACE_MS) return "UNCERTAIN" as const;
   await db.$transaction(async (tx) => {
-    const moved = await tx.paymentRefund.updateMany({ where: { id: refund.id, status: "UNCERTAIN" }, data: { status: "NEEDS_ATTENTION", failureReason: "Not found in the processor's refund list. Check the processor's dashboard, then link the refund or mark it as not sent. It is never re-sent automatically." } });
+    const moved = await tx.paymentRefund.updateMany({ where: { id: refund.id, status: "UNCERTAIN" }, data: { status: "NEEDS_ATTENTION", failureReason: "No unique match in the processor's refund list. Check the processor's dashboard, then link the refund or mark it as not sent. It is never re-sent automatically." } });
     if (moved.count === 1) await tx.auditLog.create({ data: { action: "PAYMENT_REFUND_UNCONFIRMED", entityType: "PaymentRefund", entityId: refund.id, metadata: { attemptId: refund.attemptId, amountMinor: refund.amountMinor.toString() } } });
   });
   return "NEEDS_ATTENTION" as const;
@@ -411,7 +423,7 @@ export async function resolveUnconfirmedRefund(refundId: string, actorId: string
   if ("providerRefundId" in resolution) {
     if (await db.paymentRefund.findFirst({ where: { providerRefundId: resolution.providerRefundId }, select: { id: true } })) throw new CollectionError("That processor refund is already linked to another refund.");
     const remote = await processor().getRefund(resolution.providerRefundId);
-    if (remote.transactionReference !== null && remote.transactionReference !== refund.attempt.reference) throw new CollectionError("That processor refund belongs to a different payment.");
+    if (remote.providerRefundId !== resolution.providerRefundId || remote.transactionReference !== refund.attempt.reference) throw new CollectionError("That processor refund belongs to a different payment.");
     if (remote.amountMinor !== refund.amountMinor) throw new CollectionError("That processor refund is for a different amount.");
     await db.auditLog.create({ data: { actorId, action: "PAYMENT_REFUND_LINKED", entityType: "PaymentRefund", entityId: refund.id, metadata: { providerRefundId: resolution.providerRefundId } } });
     return applyRefundState(refund.id, remote.state, resolution.providerRefundId, remote.providerStatus);
@@ -425,6 +437,7 @@ export async function resolveUnconfirmedRefund(refundId: string, actorId: string
 export async function applyRefundState(refundId: string, state: ProcessorRefundState, providerRefundId: string | null, providerStatus: string, failureReason?: string) {
   const mapped: PaymentRefundStatus = state;
   return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`refund-state:${refundId}`}))`;
     const refund = await tx.paymentRefund.findUniqueOrThrow({ where: { id: refundId }, include: { attempt: true } });
     if (refund.status === "PROCESSED" || refund.status === "FAILED") return refund.status;
     await tx.paymentRefund.update({ where: { id: refund.id }, data: { status: mapped, providerRefundId: providerRefundId ?? refund.providerRefundId, failureReason: failureReason?.slice(0, 300) ?? (mapped === "NEEDS_ATTENTION" ? `Processor status: ${providerStatus}` : mapped === "PROCESSED" || mapped === "PENDING" || mapped === "PROCESSING" ? null : refund.failureReason), processedAt: mapped === "PROCESSED" ? new Date() : null } });
@@ -435,7 +448,7 @@ export async function applyRefundState(refundId: string, state: ProcessorRefundS
         for (const journal of duplicateRefundedEntries(factsOf(funding), refund.amountMinor, refund.id, new Date())) await postJournalInTx(tx, journal);
         const outstanding = await tx.paymentAttempt.findMany({ where: { fundingId: funding.id, status: "DUPLICATE" }, include: { refunds: { where: { status: "PROCESSED" }, select: { amountMinor: true } } } });
         const allRefunded = outstanding.every((a) => a.refunds.reduce((s, r) => s + r.amountMinor, BigInt(0)) >= a.amountMinor);
-        if (allRefunded && funding.holdReason === "DUPLICATE_PAYMENT") await tx.milestoneFunding.update({ where: { id: funding.id }, data: { holdReason: null } });
+        if (allRefunded && funding.holdReason === "DUPLICATE_PAYMENT") await tx.milestoneFunding.updateMany({ where: { id: funding.id, holdReason: "DUPLICATE_PAYMENT" }, data: { holdReason: null } });
       }
       return mapped;
     }
@@ -471,6 +484,10 @@ export async function syncRefund(refundId: string, now = new Date()) {
   if (refund.status === "REQUESTED" || refund.status === "UNCERTAIN") return submitRefund(refund.id, now);
   if (!refund.providerRefundId || refund.status === "PROCESSED" || refund.status === "FAILED") return refund.status;
   const reported = await processor().getRefund(refund.providerRefundId);
+  const attempt = await db.paymentAttempt.findUniqueOrThrow({ where: { id: refund.attemptId }, select: { reference: true } });
+  if (reported.providerRefundId !== refund.providerRefundId || reported.transactionReference !== attempt.reference || reported.amountMinor !== refund.amountMinor) {
+    return applyRefundState(refund.id, "NEEDS_ATTENTION", refund.providerRefundId, "mismatch", "Refund evidence does not match the original payment.");
+  }
   return applyRefundState(refund.id, reported.state, refund.providerRefundId, reported.providerStatus);
 }
 
@@ -479,9 +496,23 @@ export async function syncRefund(refundId: string, now = new Date()) {
 // ------------------------------------------------------------------------------------------
 
 export async function processPaystackEvent(row: { eventType: string; reference: string | null; eventId: string }): Promise<{ outcome: "PROCESSED" | "UNKNOWN_REFERENCE" | "IGNORED"; note: string }> {
+  const dispute = row.eventType.startsWith("charge.dispute.");
+  if (dispute && !row.reference) return { outcome: "UNKNOWN_REFERENCE", note: "Dispute requires Finance review. Missing transaction reference." };
   if (!row.reference) return { outcome: "IGNORED", note: `No transaction reference in ${row.eventType}.` };
   const attempt = await db.paymentAttempt.findUnique({ where: { reference: row.reference } });
   if (!attempt) return { outcome: "UNKNOWN_REFERENCE", note: "No payment attempt has this reference; Finance review required." };
+  if (dispute) {
+    // A signed dispute is a reason to stop settlement, never proof of a debit or a refund.
+    await db.$transaction(async tx => {
+      await lockCollection(tx, attempt.fundingId);
+      await tx.milestoneFunding.update({ where: { id: attempt.fundingId }, data: { holdReason: "PAYSTACK_DISPUTE" } });
+      await tx.auditLog.create({ data: {
+        action: "PAYSTACK_DISPUTE_REVIEW_REQUIRED", entityType: "MilestoneFunding", entityId: attempt.fundingId,
+        metadata: { eventId: row.eventId, eventType: row.eventType, attemptId: attempt.id },
+      } });
+    });
+    return { outcome: "PROCESSED", note: "Dispute held for Finance reconciliation. No funds moved." };
+  }
   if (row.eventType.startsWith("refund.")) {
     const refunds = await db.paymentRefund.findMany({ where: { attemptId: attempt.id, status: { notIn: ["PROCESSED", "FAILED"] } } });
     const results: string[] = [];
@@ -520,6 +551,8 @@ export async function reconcileCollections(window: { from: Date; to: Date }, now
       if (r.reference.startsWith("KNTV-PAY-") && r.state === "SUCCEEDED") items.push({ kind: "PAYMENT_MISSING_LOCALLY", reference: r.reference, detail: "The processor has a successful Kintovo payment that Kintovo has no record of.", actual: r.amountMinor?.toString() });
       continue;
     }
+    if (r.state === "SUCCEEDED" && r.assetCode !== a.assetCode) items.push({ kind: "PAYMENT_CURRENCY_MISMATCH", reference: a.reference, detail: "Processor currency differs from the payment." });
+    if (r.state === "SUCCEEDED" && (!a.subaccountCode || a.subaccountCode !== r.subaccountCode)) items.push({ kind: "PAYMENT_RECIPIENT_MISMATCH", reference: a.reference, detail: "Processor did not confirm the expected split recipient." });
     const localPaid = a.status === "SUCCEEDED" || a.status === "DUPLICATE";
     if ((r.state === "SUCCEEDED") !== localPaid) items.push({ kind: "PAYMENT_STATUS_MISMATCH", reference: a.reference, detail: `Attempt ${a.id} is ${a.status}; the processor reports ${r.providerStatus}.`, expected: a.status, actual: r.providerStatus });
     if (r.state === "SUCCEEDED" && r.amountMinor !== a.amountMinor) items.push({ kind: "PAYMENT_AMOUNT_MISMATCH", reference: a.reference, detail: `Attempt ${a.id}: the processor collected a different amount.`, expected: a.amountMinor.toString(), actual: r.amountMinor?.toString() ?? "none" });
@@ -534,6 +567,8 @@ export async function reconcileCollections(window: { from: Date; to: Date }, now
     if ((rr.state === "PROCESSED") !== (lr.status === "PROCESSED")) items.push({ kind: "REFUND_STATUS_MISMATCH", reference: lr.id, detail: `Refund ${lr.id} is ${lr.status}; the processor reports ${rr.providerStatus}.`, expected: lr.status, actual: rr.providerStatus });
   }
   const settleBefore = new Date(now.getTime() - SETTLEMENT_CONFIRMATION_DAYS * 86_400_000);
+  const disputes = await db.milestoneFunding.findMany({ where: { holdReason: "PAYSTACK_DISPUTE" }, select: { reference: true } });
+  for (const dispute of disputes) items.push({ kind: "PAYSTACK_DISPUTE", reference: dispute.reference, detail: "Review dispute outcome and settlement evidence with Paystack." });
   for (const f of await db.milestoneFunding.findMany({ where: { model: "PAY_AFTER_APPROVAL", status: "COLLECTED", statusChangedAt: { lt: settleBefore } }, select: { id: true, reference: true, statusChangedAt: true }, take: 200 })) {
     items.push({ kind: "SETTLEMENT_UNCONFIRMED", reference: f.reference, detail: `Funding ${f.id} was collected on ${f.statusChangedAt.toISOString().slice(0, 10)} but the professional's settlement is not confirmed.` });
   }

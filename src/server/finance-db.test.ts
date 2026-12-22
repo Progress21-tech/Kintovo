@@ -358,6 +358,14 @@ describe("Stage 5A financial foundation (database)", { skip: !enabled && "DATABA
       await setSetting("payment_model", { model: "PAY_AFTER_APPROVAL" });
       await transferApprovedMilestoneCompensation(obligation.id);
       assert.equal(await db.pagaCompensationTransfer.count({ where: { obligationId: obligation.id } }), 0);
+      await setSetting("payment_model", { model: "WALLET" });
+      await db.compensationObligation.update({ where: { id: obligation.id }, data: { platformFeeMinor: BigInt(500) } });
+      await transferApprovedMilestoneCompensation(obligation.id);
+      const held = await db.compensationObligation.findUniqueOrThrow({ where: { id: obligation.id }, include: { pagaTransfer: true } });
+      assert.equal(held.pagaTransfer, null);
+      assert.match(held.failureReason ?? "", /fee collection/);
+      await db.compensationObligation.update({ where: { id: obligation.id }, data: { platformFeeMinor: null, failureReason: null } });
+      await setSetting("payment_model", { model: "PAY_AFTER_APPROVAL" });
       const prior = await db.pagaCompensationTransfer.create({ data: {
         obligationId: obligation.id, sourceAccountId: source.id, destinationAccountId: dest.id,
         referenceNumber: `${run}-transfer`, amountMinor: BigInt(100000),
