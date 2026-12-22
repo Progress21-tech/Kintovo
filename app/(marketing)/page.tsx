@@ -1,6 +1,7 @@
-import { DeliveryTimeline } from "@/components/DeliveryTimeline";
+import { Film, ProjectExample } from "./Introduction";
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Briefcase, FilmSlate, MagnifyingGlass } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, ArrowUpRight } from "@phosphor-icons/react/dist/ssr";
 
 const faqs = [
   { q: "Do I need to know which roles to hire?", a: "No. Describe the goal, audience, timing and budget. Kintovo drafts workstreams and roles you can edit, remove or replace before anyone is invited." },
@@ -11,68 +12,34 @@ const faqs = [
   { q: "Where does Kintovo operate?", a: "Delivery starts in Nigeria. Businesses can be based anywhere. More markets come later, once the first one works well." },
 ];
 
-const sampleSteps = [
-  { id: "research", title: "Student interviews", owner: "Ada · Market research", date: "6 May", status: "APPROVED" },
-  { id: "creative", title: "Launch video edits", owner: "Kemi · Video editing", date: "13 May", status: "IN_REVIEW" },
-  { id: "launch", title: "Campus launch", owner: "Tunde · Creator", date: "20 May", status: "IN_PROGRESS" },
-];
-
-function Portrait({ person }: { person: number }) {
-  return <svg className="sample-portrait" viewBox="0 0 64 64" aria-hidden="true">
-    <rect width="64" height="64" fill="var(--accent-soft)" />
-    {person === 1 && <path fill="var(--ink)" d="M8 50Q0 35 11 26Q4 12 21 10Q28 -1 41 8Q58 7 55 25Q68 45 49 52Z" />}
-    <path fill="var(--teal)" d="M3 68Q6 47 31 47Q58 47 62 68Z"/>
-    <g fill="var(--amber)" stroke="var(--ink)" strokeWidth="1.4">
-      <path d="M25 39V50Q32 57 39 50V39"/>
-      <path d="M17 25Q17 10 32 10T47 25V34Q45 46 32 46T17 34Z"/>
-    </g>
-    <g fill="var(--ink)">
-      {person === 1 ? <path d="M15 29V10H49V30Q39 27 35 16Q30 24 15 29"/> :
-        <path d="M16 31Q7 14 17 11Q19 3 28 7Q34 1 42 7Q54 7 48 30L43 20Q25 24 21 18Z"/>}
-      <circle cx="26" cy="30" r="1.6"/><circle cx="38" cy="30" r="1.6"/>
-    </g>
-    <path d="M28 37Q32 41 36 37" stroke="var(--ink)" strokeWidth="1.6" strokeLinecap="round" fill="none"/>
-    {person === 2 && <path fill="none" stroke="var(--ink)" strokeWidth="1.6" d="M20 27H30V31Q25 38 20 31ZM34 27H44V31Q39 38 34 31ZM30 29H34"/>}
-  </svg>;
-}
-
 export default function HomePage() {
   return <main className="home">
     <section className="home-hero">
       <div className="wrap hero-layout">
       <div className="home-hero-inner">
         <h1>Build a team for <span className="goal-annotation">your goal.</span></h1>
-        <p className="home-hero-copy">Describe a business goal. Kintovo turns it into an editable plan, suggests reviewed specialists and creators in Nigeria, and keeps agreements and milestones in one place.</p>
+        <p className="home-hero-copy">Turn a business goal into a project plan, find reviewed professionals in Nigeria and track delivery together. For audience growth, run a creator campaign.</p>
         <div className="home-hero-actions">
           <Link className="button button-primary button-icon" href="/register">Start with a business goal <ArrowRight className="icon-slide" size={16} aria-hidden="true" /></Link>
           <Link className="button button-secondary" href="/register?as=specialist">Join as a professional</Link>
         </div>
+        <Film />
       </div>
-      <figure className="hero-peek" aria-labelledby="example-project-title">
-        <figcaption className="peek-header">
-          <Briefcase size={24} aria-hidden="true" />
-          <div>
-            <p>Example project · Team assembly</p>
-            <h2 id="example-project-title">Launch a study app in Nigeria</h2>
-          </div>
-        </figcaption>
-        <DeliveryTimeline steps={sampleSteps} example />
-        <div className="sample-team">
-          <Portrait person={1} /><Portrait person={2} />
-          <span>Research, video and creator team</span>
-        </div>
-      </figure>
+      <ProjectExample />
       </div>
     </section>
 
-    <section className="wrap home-section home-problem">
-      <div className="home-heading">
-        <h2>The hard part is turning a goal into work.</h2>
-      </div>
-      <div className="problem-grid">
-        <article><h3>Job titles come first</h3><p>Hiring starts with roles you have to guess, before anyone has looked at the goal.</p></article>
-        <article><h3>Work lives in chats</h3><p>Scope, files and approvals end up scattered across messages nobody can find later.</p></article>
-        <article><h3>Terms drift</h3><p>Without a signed version, every revision and payment becomes a negotiation.</p></article>
+    <section className="wrap outcome" aria-labelledby="campaign-intro">
+      <Image unoptimized loading="lazy" src="/creator.webp" width={840} height={472} alt="A creator filming a skincare demonstration in the Kintovo film" />
+      <div>
+        <h2 id="campaign-intro">Want to reach a new audience?</h2>
+        <p>Start a creator campaign separately from a project. Define the audience, invite eligible creators and agree on content, usage rights and compensation before publishing.</p>
+        <details>
+          <summary>Explore an example campaign</summary>
+          <p><strong>Objective</strong> · Introduce a daily skincare routine to first-time customers in Lagos.</p>
+          <p><strong>Creator brief</strong> · Invite a beauty creator to film a short demonstration for Instagram and share a draft for review.</p>
+        </details>
+        <Link className="text-link" href="/register">Start as a business →</Link>
       </div>
     </section>
 
@@ -103,7 +70,7 @@ export default function HomePage() {
           </article>
           <article className="bento-card">
             <div className="bento-visual"><div className="mini-ledger"><span>Research synthesis</span><span>₦600,000</span><span className="simulated-badge">Simulated</span></div><div className="mini-ledger"><span>Launch video set</span><span>₦350,000</span><span className="mini-state">Awaiting review</span></div></div>
-            <h3>Keep records</h3><p>Every fee, approval and payment state is recorded and labelled. Kintovo records obligations; it does not hold funds.</p>
+            <h3>Keep records</h3><p>Follow agreed fees, approvals and payment status in one place. Kintovo does not hold funds.</p>
           </article>
         </div>
       </div>
@@ -124,9 +91,9 @@ export default function HomePage() {
         <h2>Built for both sides<br />of the work.</h2>
       </div>
       <div className="audience-grid">
-        <article id="businesses" className="audience-section"><div className="audience-sample" aria-hidden="true"><MagnifyingGlass size={28} /><span>Suggested roles<strong>Researcher + video editor</strong></span></div><h3>For businesses</h3><p>For global and African businesses that want to understand, enter or grow in Nigeria without building a local team first.</p><Link className="text-link link-arrow" href="/register">Plan a project <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
-        <article id="professionals" className="audience-section"><div className="audience-sample" aria-hidden="true"><Portrait person={1} /><span>Portfolio<strong>Ada · Market research</strong></span></div><h3>For professionals</h3><p>Present work samples and your own contribution, propose rates and deliverables, and keep every accepted version.</p><Link className="text-link link-arrow" href="/register?as=specialist">Create a professional account <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
-        <article id="creators" className="audience-section"><div className="audience-sample" aria-hidden="true"><Portrait person={2} /><span>Campaign terms<strong>Fixed fee + bonus</strong></span><FilmSlate size={22} /></div><h3>For creators</h3><p>Fixed fee, fee plus bonus, or commission only. Usage rights, attribution and refunds are agreed before you publish.</p><Link className="text-link link-arrow" href="/register?as=creator">Create a creator account <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
+        <article id="businesses" className="audience-section"><Image className="sample-photo" unoptimized src="/app.webp" width={840} height={472} alt="Mobile app launch illustration from the film" /><h3>For businesses</h3><p>For global and African businesses that want to understand, enter or grow in Nigeria without building a local team first.</p><Link className="text-link link-arrow" href="/register">Plan a project <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
+        <article id="professionals" className="audience-section"><Image className="sample-photo" unoptimized src="/brand.webp" width={840} height={472} alt="Coffee brand packaging illustration from the film" /><h3>For professionals</h3><p>Present work samples and your own contribution, propose rates and deliverables, and keep every accepted version.</p><Link className="text-link link-arrow" href="/register?as=specialist">Create a professional account <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
+        <article id="creators" className="audience-section"><Image className="sample-photo" unoptimized src="/creator.webp" width={840} height={472} alt="Creator filming product content illustration from the film" /><h3>For creators</h3><p>Fixed fee, fee plus bonus, or commission only. Usage rights, attribution and refunds are agreed before you publish.</p><Link className="text-link link-arrow" href="/register?as=creator">Create a creator account <ArrowUpRight size={14} aria-hidden="true" /></Link></article>
       </div>
     </section>
 

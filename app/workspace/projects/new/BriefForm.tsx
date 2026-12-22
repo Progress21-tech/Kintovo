@@ -53,7 +53,21 @@ export function BriefForm({ organisations, aiConfigured }: { organisations: Orga
         <label>Maximum budget<input type="number" name="budgetMax" min="0" step="1" placeholder="Optional" /></label>
         <label>Currency<select name="currency" defaultValue="NGN"><option value="NGN">NGN · Nigerian naira</option><option value="USD">USD · US dollar</option><option value="GBP">GBP · Pound sterling</option><option value="EUR">EUR · Euro</option></select></label>
         <label>Target deadline<input type="date" name="deadline" /></label>
-        <label>How would you like to engage?<select name="path" defaultValue="UNDECIDED"><option value="UNDECIDED">Help me decide after planning</option><option value="TEAM">Assemble a project team</option><option value="INDIVIDUAL">Hire an individual specialist</option></select></label>
+        <fieldset className="span-two engagement">
+          <legend>How would you like to engage?</legend>
+          <div>
+            {[
+              ["UNDECIDED", "Plan first", "Decide after you review the workstreams."],
+              ["INDIVIDUAL", "Hire one specialist", "One person for a defined piece of work."],
+              ["TEAM", "Assemble a team", "Bring different skills together across the project."],
+            ].map(([value, title, description]) => (
+              <label key={value}>
+                <input type="radio" name="path" value={value} defaultChecked={value === "UNDECIDED"} />
+                <span><strong>{title}</strong><small>{description}</small></span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <label>Expected outcomes<input name="expectedOutcomes" placeholder="How will you know this work succeeded?" maxLength={1000} /></label>
         <label className="span-two">Constraints or requirements<textarea name="constraints" placeholder="Timing, location, access, compliance, or other constraints" maxLength={1500} /></label>
         <label className="span-two">Anything else to know?<textarea name="additionalInformation" placeholder="Optional context" maxLength={1500} /></label>

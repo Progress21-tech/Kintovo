@@ -15,10 +15,7 @@ import { requireUser } from "@/server/access";
 import { db } from "@/server/db";
 import { SandboxTestingPanel } from "@/components/SandboxTestingPanel";
 
-const statusClass: Record<string, string> = {
-  DRAFT: "", SUBMITTED: "blue", IN_REVIEW: "amber", MATCHING: "coral",
-  ACTIVE: "green", COMPLETED: "green", CANCELLED: "",
-};
+import { statusClass } from "@/components/projectStatus";
 
 export default async function WorkspacePage() {
   const user = await requireUser();
@@ -47,6 +44,8 @@ export default async function WorkspacePage() {
   const hasProfessional = !!specialist;
   const hasCreator = !!creator;
   const canCreate = memberships.some((membership) => canManageProjects(membership.role));
+  const draft = projects.find(project => project.status === "DRAFT" &&
+    memberships.some(member => member.organisationId === project.organisationId && canManageProjects(member.role)));
   const primary = hasBusiness
     ? (canCreate ? { href: "/workspace/projects/new", label: "Start with a goal" } : { href: "/workspace/projects", label: "View project briefs" })
     : hasCreator
@@ -60,7 +59,7 @@ export default async function WorkspacePage() {
       <div>
         <span className="welcome-label">Workspace overview</span>
         <h1>Good to see you, {firstName}.</h1>
-        <p>{hasBusiness && draftCount > 0 && canCreate ? <Link className="text-link" href="/workspace/projects">Continue a draft brief →</Link> : "Keep your project goals and next steps in view."}</p>
+        <p>{hasBusiness && draft ? <Link className="text-link" href={`/workspace/projects/${draft.id}`}>Continue draft · {draft.title} →</Link> : "Keep your project goals and next steps in view."}</p>
       </div>
       <Link className="button button-primary dashboard-create" href={primary.href}>{primary.label} <ArrowRight size={16} aria-hidden="true" /></Link>
     </div>
@@ -111,7 +110,7 @@ export default async function WorkspacePage() {
     {hasProfessional && <section className="role-dashboard-section" aria-label="Specialist workspace">
       <div className="dashboard-section-heading"><div><span className="welcome-label">Specialist workspace</span><h2>Professional work</h2></div><Link className="text-link" href="/workspace/professional">Open professional home <span aria-hidden="true">→</span></Link></div>
       <div className="metric-grid role-metric-grid"><article className="metric"><span>Open opportunities</span><strong>{specialistEngagements}</strong><small>Invitations and active engagements</small></article><article className="metric"><span>Tasks needing attention</span><strong>{specialistTasks}</strong><small>Assigned delivery tasks</small></article></div>
-      <div className="role-dashboard-grid"><article className="panel role-dashboard-card"><div className="panel-content"><span className="welcome-label">Next step</span><h2>Find the right opportunity</h2><p>Review invitations, compare proposals, and keep your professional profile ready for matching.</p><div className="empty-actions"><Link className="button button-primary button-small" href="/workspace/opportunities">View opportunities</Link><Link className="button button-secondary button-small" href="/workspace/profile/trust">Manage evidence</Link></div></div></article>
+      <div className="role-dashboard-grid"><article className="panel role-dashboard-card"><div className="panel-content"><span className="welcome-label">Next step</span><h2>{specialistTasks ? "Review opportunities and tasks" : "Review opportunities"}</h2><p>Review invitations and compare proposals in your opportunities list.</p><div className="empty-actions"><Link className="button button-primary button-small" href="/workspace/opportunities">View opportunities</Link><Link className="button button-secondary button-small" href="/workspace/profile/trust">Manage evidence</Link></div></div></article>
       <article className="panel role-dashboard-card"><div className="panel-content"><span className="welcome-label">Profile readiness</span><h2>{specialist.isPublished ? "Published profile" : specialist.onboardingCompletedAt ? "Submitted profile" : "Complete your profile"}</h2><p>{specialist.isPublished ? "Your published profile is visible in talent discovery. Keep your availability and work samples current." : specialist.onboardingCompletedAt ? "Your profile is in the review workflow. Keep your availability and work samples current." : "Add your skills, experience, availability, and public work samples before submitting."}</p><Link className="text-link" href="/workspace/profile?context=SPECIALIST">Open specialist profile <span aria-hidden="true">→</span></Link></div></article>
       </div>
     </section>}
@@ -119,7 +118,7 @@ export default async function WorkspacePage() {
     {hasCreator && <section className="role-dashboard-section" aria-label="Creator workspace">
       <div className="dashboard-section-heading"><div><span className="welcome-label">Creator workspace</span><h2>Campaign work</h2></div><Link className="text-link" href="/workspace/campaigns">Open campaigns <span aria-hidden="true">→</span></Link></div>
       <div className="metric-grid role-metric-grid"><article className="metric"><span>Campaign opportunities</span><strong>{creatorCampaigns}</strong><small>Invitations and active campaigns</small></article><article className="metric"><span>Content needing review</span><strong>{creatorContent}</strong><small>Submitted or changes requested</small></article></div>
-      <div className="role-dashboard-grid"><article className="panel role-dashboard-card"><div className="panel-content"><span className="welcome-label">Next step</span><h2>Manage campaign opportunities</h2><p>Review invitations, prepare content, and keep track of referral activity and approved conversions.</p><div className="empty-actions"><Link className="button button-primary button-small" href="/workspace/campaigns">Open campaigns</Link><Link className="button button-secondary button-small" href="/workspace/profile?context=CREATOR">Edit profile</Link></div></div></article>
+      <div className="role-dashboard-grid"><article className="panel role-dashboard-card"><div className="panel-content"><span className="welcome-label">Next step</span><h2>{creatorCampaigns ? "Check your campaigns" : "Review campaign invitations"}</h2><p>Review invitations, prepare content, and keep track of referral activity and approved conversions.</p><div className="empty-actions"><Link className="button button-primary button-small" href="/workspace/campaigns">Open campaigns</Link><Link className="button button-secondary button-small" href="/workspace/profile?context=CREATOR">Edit profile</Link></div></div></article>
       <article className="panel role-dashboard-card"><div className="panel-content"><span className="welcome-label">Profile readiness</span><h2>{creator.isPublished ? "Published profile" : creator.onboardingCompletedAt ? "Submitted profile" : "Complete your creator profile"}</h2><p>{creator.isPublished ? "Your published creator profile is visible to businesses. Keep your channels and audience details current." : creator.onboardingCompletedAt ? "Your creator profile is in the review workflow. Keep channels and audience context current." : "Add your content categories, platforms, and optional audience evidence before submitting."}</p><Link className="text-link" href="/workspace/profile?context=CREATOR">Open creator profile <span aria-hidden="true">→</span></Link></div></article>
       </div>
     </section>}
@@ -146,13 +145,13 @@ export default async function WorkspacePage() {
         </section>
 
         <section className="panel dashboard-next-steps">
-          <div className="panel-header"><div><h2>Plan with clarity</h2></div></div>
+          <div className="panel-header"><div><h2>Project checklist</h2></div></div>
           <div className="panel-content action-list">
             <div className="action-item"><span className="action-item-icon action-coral"><Briefcase size={16} aria-hidden="true" /></span><div><strong>Start with the outcome</strong><span>Describe what success looks like before selecting roles.</span></div></div>
             <div className="action-item"><span className="action-item-icon action-teal"><UsersThree size={16} aria-hidden="true" /></span><div><strong>Shape the work together</strong><span>Review and edit suggested workstreams before moving ahead.</span></div></div>
             <div className="action-item"><span className="action-item-icon action-amber"><Wallet size={16} aria-hidden="true" /></span><div><strong>Keep terms transparent</strong><span>Agreements record scope, fees, and review expectations.</span></div></div>
           </div>
-          <Link className="dashboard-tip-link" href={primary.href}>{primary.label} <ArrowRight size={15} aria-hidden="true" /></Link>
+          {canCreate && <Link className="dashboard-tip-link" href="/workspace/talent">Browse professionals <ArrowRight size={15} aria-hidden="true" /></Link>}
         </section>
       </div>
     </>}
