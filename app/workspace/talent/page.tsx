@@ -121,7 +121,7 @@ export default async function TalentPage({ searchParams }: { searchParams: Promi
         {context && <tr><th scope="row">Project fit signals</th>{compared.map(({ profile, match }) => <td key={profile.id}>{match?.reasons.join("; ") || "None identified"}</td>)}</tr>}
       </tbody></table></div><p className="field-note" style={{ marginTop: 8 }}>Comparison shows profile information as provided and reviewed. It is not a ranking of overall ability.</p></div></section>}
     <h2 className="directory-count">{ranked.length} specialist{ranked.length === 1 ? "" : "s"}{compared.length > 0 && ` · ${compared.length} of 4 selected`}</h2>
-    {ranked.length ? <div className="talent-grid">{ranked.map(({ profile, match }) => <article className="talent-card" key={profile.id}>
+    {ranked.length ? <div className="talent-grid">{ranked.map(({ profile, match }) => <article className="talent-card" data-compared={compareIds.includes(profile.id)} key={profile.id}>
       <header className="profile-heading"><span className="talent-avatar" aria-hidden="true">{profile.user.name.split(" ").map((part) => part[0]).slice(0, 2).join("")}</span>
         <div><h3>{profile.user.name}</h3><p>{profile.headline || profile.categories[0] || "Independent professional"}</p>
           <small>{[profile.city, profile.country].filter(Boolean).join(", ")}</small>
@@ -142,7 +142,7 @@ export default async function TalentPage({ searchParams }: { searchParams: Promi
       {profile.portfolio.length > 0 && <div className="portfolio-links"><strong>Public work samples</strong>{profile.portfolio.map((item) => <a key={item.id} href={safeExternalHref(item.url) ?? (item.files[0] ? `/api/files/${item.files[0].id}` : undefined)} target="_blank" rel="noreferrer">{item.title}</a>)}</div>}
       </details>
       <div className="profile-actions">
-      {compareIds.includes(profile.id) ? <Link className="text-link" href={withCompare(compareIds.filter((id) => id !== profile.id))}>Remove from comparison</Link> : compareIds.length < 4 && <Link className="text-link" href={withCompare([...compareIds, profile.id])}>Add to comparison</Link>}
+      {compareIds.includes(profile.id) ? <Link className="text-link" href={withCompare(compareIds.filter((id) => id !== profile.id))}>Selected · Remove from comparison</Link> : compareIds.length < 4 && <Link className="text-link" href={withCompare([...compareIds, profile.id])}>Add to comparison</Link>}
       <ShortlistForm key={selectedProject?.id} selectedId={selectedProject?.id} profileId={profile.id} projects={projects.map((project) => ({ id: project.id, title: project.title }))} />
       </div>
     </article>)}</div> : <section className="panel empty-state"><div><h3>{profiles.length ? "No profiles match those filters" : "The curated directory is being prepared"}</h3><p>{profiles.length ? "Adjust the search criteria or remove a filter." : "No specialist profiles are currently approved and published for discovery. Profiles will appear here after a human review."}</p></div></section>}

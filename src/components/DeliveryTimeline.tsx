@@ -15,6 +15,7 @@ export function DeliveryTimeline({ steps, example = false }: { steps: DeliverySt
       <span>{approved} of {steps.length} approved</span>
     </div>
     <progress aria-label="Approved milestones" value={approved} max={steps.length} />
+    {!example && <p className="field-note">Select a milestone to see its requirements and review history.</p>}
     <ol>
       {steps.map(step => {
         const tone = step.status === "APPROVED" ? "green" : step.status === "NOT_STARTED" ? "" :

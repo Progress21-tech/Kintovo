@@ -23,10 +23,11 @@ const colours = [
 ];
 
 const type = [
-  { label: "Page title · 28 / Regular", size: 28, weight: 400 },
-  { label: "Section title · 20 / Medium", size: 20, weight: 500 },
-  { label: "Body · 15 / Regular", size: 15, weight: 400 },
-  { label: "Secondary · 13 / Regular", size: 13, weight: 400 },
+  { label: "Page title · 25–28 / Medium", size: "var(--type-title)", weight: 500 },
+  { label: "Section title · 20 / Medium", size: "var(--type-section)", weight: 500 },
+  { label: "Item title · 16 / Medium", size: "var(--type-item)", weight: 500 },
+  { label: "Body · 15 / Regular", size: "var(--type-body)", weight: 400 },
+  { label: "Secondary · 13 / Regular", size: "var(--type-note)", weight: 400 },
 ];
 
 export default function DesignSystemPage() {
@@ -39,7 +40,7 @@ export default function DesignSystemPage() {
     </section>
 
     <section className="ds-section"><h2>Type</h2><p className="field-note">Onest for everything. Two weights only: Regular 400 for titles and body, Medium 500 for small headings, labels and buttons. Nothing heavier.</p>
-      <div className="ds-type">{type.map((item) => <div key={item.label}><span style={{ fontSize: item.size, fontWeight: item.weight }}>Find the people. Build the team.</span><small>{item.label}</small></div>)}<div><span className="mini-label">Small label · 11 / Medium / uppercase</span></div></div>
+      <div className="ds-type">{type.map((item) => <div key={item.label}><span style={{ fontSize: item.size, fontWeight: item.weight }}>Find the people. Build the team.</span><small>{item.label}</small></div>)}<div><span className="mini-label">Small label · 12 / Medium / uppercase</span></div></div>
     </section>
 
     <section className="ds-section"><h2>Spacing and radius</h2><p className="field-note">A 4 px grid: 4, 8, 12, 16, 24, 32, 48, 64. Radius: 3 px for chips and pills, 4–5 px for fields and buttons, 6–8 px for cards and panels.</p>

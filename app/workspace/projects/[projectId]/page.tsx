@@ -1,5 +1,6 @@
 import { DeliveryTimeline } from "@/components/DeliveryTimeline";
 import { SubmitButton } from "@/components/SubmitButton";
+import { statusClass } from "@/components/projectStatus";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AgreementAcceptanceForm, InviteProfessionalForm, ProposalActions, ProposalForm, type OfferValues } from "@/app/workspace/engagements/EngagementForms";
@@ -59,7 +60,7 @@ export default async function ProjectBriefPage({ params, searchParams }: { param
   const budget = project.brief.budgetMin !== null || project.brief.budgetMax !== null ? `${project.brief.currency} ${project.brief.budgetMin?.toLocaleString("en-NG") ?? "—"} – ${project.brief.budgetMax?.toLocaleString("en-NG") ?? "—"}` : "Not provided";
   const visibleMilestones = access.canManage ? project.milestones : project.milestones.filter(item => item.assignedProfile?.userId === user.id);
   return <main className="app-main project-detail">
-    <PageHeader eyebrow={project.organisation.name} title={project.title} description={`${project.brief.targetMarket} · ${project.path === "TEAM" ? "Team assembly" : project.path === "INDIVIDUAL" ? "Individual hire" : "Plan then decide"}`} action={<span className={`status-pill ${project.status === "SUBMITTED" ? "blue" : project.status === "ACTIVE" ? "green" : project.status === "MATCHING" ? "coral" : ""}`}>{statusLabels[project.status] ?? project.status}</span>} />
+    <PageHeader eyebrow={project.organisation.name} title={project.title} description={`${project.brief.targetMarket} · ${project.path === "TEAM" ? "Team assembly" : project.path === "INDIVIDUAL" ? "Individual hire" : "Plan then decide"}`} action={<span className={`status-pill ${statusClass[project.status] ?? ""}`}>{statusLabels[project.status] ?? project.status}</span>} />
     <nav className="project-sections" aria-label="Project sections">
       <a href="#project-brief">Brief</a><a href="#brief-workflow">Review</a><a href="#scope-plan">Workstreams</a>
       {access.membership && <a href="#project-team">Team</a>}
