@@ -343,6 +343,46 @@ describe("Stage 5A financial foundation (database)", { skip: !enabled && "DATABA
     assert.equal(await db.outboxEvent.count({ where: { idempotencyKey: outboxKeys.compensation(fake) } }), 0);
   });
 
+  test("staff transfer and retry cannot switch a milestone between Paga and direct payment", async () => {
+    const { transferApprovedMilestoneCompensation, reconcilePagaCompensationTransfer } = await import("./paga-compensation");
+    process.env.PAGA_ENABLE_SANDBOX = "true";
+    const calls = fetchCalls;
+    const m = await newMilestone(1000);
+    const obligation = await db.compensationObligation.create({ data: {
+      reference: `${run}-rail`, projectId: ids.project, milestoneId: m.id, recipientId: professional,
+      createdById: owner, amount: 1000, currency: "NGN", provider: "PAGA", simulated: false,
+    } });
+    try {
+      const source = await db.pagaAccount.create({ data: { organisationId: ids.org, accountReference: `${run}-o`, provisioningReference: `${run}-op`, status: "ACTIVE" } });
+      const dest = await db.pagaAccount.create({ data: { userId: professional, accountReference: `${run}-p`, provisioningReference: `${run}-pp`, status: "ACTIVE" } });
+      await setSetting("payment_model", { model: "PAY_AFTER_APPROVAL" });
+      await transferApprovedMilestoneCompensation(obligation.id);
+      assert.equal(await db.pagaCompensationTransfer.count({ where: { obligationId: obligation.id } }), 0);
+      const prior = await db.pagaCompensationTransfer.create({ data: {
+        obligationId: obligation.id, sourceAccountId: source.id, destinationAccountId: dest.id,
+        referenceNumber: `${run}-transfer`, amountMinor: BigInt(100000),
+      } });
+      assert.equal((await reconcilePagaCompensationTransfer(prior.id)).success, false);
+      const result = await db.$transaction(tx => funding.createFundingForMilestone(tx, m.id));
+      assert.equal(result.funding, null);
+      assert.match(result.reason ?? "", /wallet transfer already exists/);
+      await db.pagaCompensationTransfer.delete({ where: { id: prior.id } });
+      const created = await db.$transaction(tx => funding.createFundingForMilestone(tx, m.id));
+      assert.ok(created.funding);
+      ids.fundings.push(created.funding.id);
+      await setSetting("payment_model", { model: "WALLET" });
+      await transferApprovedMilestoneCompensation(obligation.id);
+      assert.equal(await db.pagaCompensationTransfer.count({ where: { obligationId: obligation.id } }), 0);
+      assert.equal(fetchCalls, calls);
+    } finally {
+      await db.pagaCompensationTransfer.deleteMany({ where: { obligationId: obligation.id } });
+      await db.pagaAccount.deleteMany({ where: { OR: [{ organisationId: ids.org }, { userId: professional }] } });
+      await db.compensationObligation.delete({ where: { id: obligation.id } });
+      await setSetting("payment_model", { model: "THIRD_PARTY_ESCROW" });
+      delete process.env.PAGA_ENABLE_SANDBOX;
+    }
+  });
+
   test("DR-004 wallet mode: one payment mode at a time, never both; KYC before a Paga account; no network", async () => {
     const wallet = await import("./wallet");
     const { ensurePagaUserAccount, ensurePagaOrganisationAccount } = await import("./paga-accounts");

@@ -54,6 +54,25 @@ describe("wallet summaries (database)", { skip: !enabled && "DATABASE_URL is not
     await db.user.deleteMany({ where: { id: { in: ids.users } } });
   });
 
+  test("Paga withdrawal requires independent approval and the personal wallet owner's bank", async () => {
+    const { approvePagaWithdrawal } = await import("./paga-payouts");
+    const original = process.env.PAGA_PAYOUT_CALLBACK_URL;
+    const requestId = ids.withdrawals[0];
+    const request = await db.withdrawalRequest.findUniqueOrThrow({ where: { id: requestId } });
+    try {
+      process.env.PAGA_PAYOUT_CALLBACK_URL = "https://example.test/api/webhooks/paga/payouts";
+      await db.withdrawalRequest.update({ where: { id: requestId }, data: { reviewAfter: new Date(0) } });
+      await assert.rejects(approvePagaWithdrawal({ requestId, reviewerId: pro, note: "Self" }), /different reviewer/);
+      await db.withdrawalRequest.update({ where: { id: requestId }, data: { userId: owner } });
+      await assert.rejects(approvePagaWithdrawal({ requestId, reviewerId: pro, note: "Wrong bank" }), /does not belong to this person/);
+      assert.equal(await db.pagaPayout.count({ where: { withdrawalRequestId: requestId } }), 0);
+    } finally {
+      await db.withdrawalRequest.update({ where: { id: requestId }, data: { reviewAfter: request.reviewAfter, userId: pro } });
+      if (original === undefined) delete process.env.PAGA_PAYOUT_CALLBACK_URL;
+      else process.env.PAGA_PAYOUT_CALLBACK_URL = original;
+    }
+  });
+
   test("Specialist wallet: available = balance − withdrawals in review; earned, on its way and activity are right", async () => {
     const { walletSummary } = await import("./wallet");
     const w = await walletSummary({ kind: "user", id: pro });
@@ -83,7 +102,7 @@ describe("wallet summaries (database)", { skip: !enabled && "DATABASE_URL is not
     const forged = await db.withdrawalRequest.create({ data: { userId: owner, organisationId: ids.org, amount: 5000, currency: "NGN", pagaBankDestinationId: ids.banks[0], reviewAfter: new Date(Date.now() - 1000) } });
     ids.withdrawals.push(forged.id);
     try {
-      await assert.rejects(approvePagaWithdrawal({ requestId: forged.id, reviewerId: owner, note: "Test approval" }), /does not belong to the wallet/);
+      await assert.rejects(approvePagaWithdrawal({ requestId: forged.id, reviewerId: pro, note: "Test approval" }), /does not belong to the wallet/);
       assert.equal((await db.withdrawalRequest.findUniqueOrThrow({ where: { id: forged.id } })).status, "PENDING_REVIEW", "nothing changed");
     } finally {
       if (before === undefined) delete process.env.PAGA_PAYOUT_CALLBACK_URL; else process.env.PAGA_PAYOUT_CALLBACK_URL = before;

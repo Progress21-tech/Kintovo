@@ -56,7 +56,8 @@ export async function checkPaymentAction(formData: FormData) {
   try {
     await syncPaymentAttempt(attempt.id);
   } catch (error) {
-    if (isRetryable(error)) failure = "The payment provider didn't respond. Please try again shortly.";
+    if (error instanceof CollectionError) failure = error.message;
+    else if (isRetryable(error)) failure = "The payment provider didn't respond. Please try again shortly.";
     else if (error instanceof ProviderConfigError) failure = "Payments aren't available right now.";
     else throw error;
   }

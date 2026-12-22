@@ -4,7 +4,7 @@ import type { PaymentRefundStatus } from "@/generated/prisma/enums";
 import { enqueue } from "@/server/outbox";
 import { postJournalInTx } from "@/server/ledger";
 import { pathTo } from "@/server/finance/funding-state";
-import { factsOf, move } from "@/server/finance/funding";
+import { activePaymentModel, factsOf, hasWalletTransfer, move } from "@/server/finance/funding";
 import { collectionRefundEntries, duplicatePaymentEntries, duplicateRefundedEntries, providerFeeEntries, suspenseEntries } from "@/server/finance/funding-ledger";
 import { financialPermission } from "@/server/finance/verification";
 import { isRetryable, ProviderRejectedError } from "@/server/finance/provider-http";
@@ -42,6 +42,10 @@ export class CollectionError extends Error {
   constructor(message: string) { super(message); this.name = "CollectionError"; }
 }
 
+async function lockCollection(tx: Tx, fundingId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`funding-success:${fundingId}`}))`;
+}
+
 export function assertNotEscrow(funding: Pick<MilestoneFunding, "model">) {
   if (funding.model !== "PAY_AFTER_APPROVAL") throw new CollectionError("Escrow fundings are never collected through an ordinary payment processor. They wait for an approved escrow provider.");
 }
@@ -73,20 +77,30 @@ export async function initiateCollection(fundingId: string, actor: { id: string;
         if (isRetryable(error)) throw new CollectionError("The payment provider is unavailable. Please try again shortly.");
         if (error instanceof ProviderRejectedError && error.httpStatus === 404) outcome = "FAILED"; else throw error;
       }
+      if (outcome === "PENDING") throw new CollectionError("Your previous payment is still being checked. Wait for confirmation before trying again.");
       if (outcome === "SUCCEEDED") throw new CollectionError("Your earlier payment has just gone through, so this milestone is already paid.");
     }
   }
   const prepared = await db.$transaction(async (tx) => {
+    await lockCollection(tx, fundingId);
     const funding = await tx.milestoneFunding.findUniqueOrThrow({ where: { id: fundingId } });
     assertNotEscrow(funding);
-    const open = await tx.paymentAttempt.findFirst({ where: { fundingId, status: { in: [...OPEN_ATTEMPT] } }, orderBy: { createdAt: "desc" } });
-    if (open && funding.status === "PAYMENT_INITIATED") return { attempt: open, fresh: false };
-    if (!["DUE", "PAYMENT_FAILED"].includes(funding.status)) throw new CollectionError(`This milestone is ${funding.status}; it cannot be paid now.`);
     if (funding.holdReason) throw new CollectionError("This payment is on hold for review.");
+    const mode = await activePaymentModel(tx, { organisationId: funding.organisationId, professionalUserId: funding.recipientUserId });
+    if (mode !== "PAY_AFTER_APPROVAL" || await hasWalletTransfer(tx, funding.milestoneId)) {
+      throw new CollectionError("Direct payment is unavailable for this milestone. Contact Finance before paying.");
+    }
+    const open = await tx.paymentAttempt.findFirst({ where: { fundingId, status: { in: [...OPEN_ATTEMPT] } }, orderBy: { createdAt: "desc" } });
+    const resuming = open && funding.status === "PAYMENT_INITIATED";
+    if (!resuming && !["DUE", "PAYMENT_FAILED"].includes(funding.status)) throw new CollectionError(`This milestone is ${funding.status}; it cannot be paid now.`);
     if (financialPermission("FUND_MILESTONE", await verificationOf(tx, { organisationId: funding.organisationId })) !== "ALLOWED") throw new CollectionError("The business must complete verification (KYB) before paying.");
     if (financialPermission("RECEIVE_RELEASE", await verificationOf(tx, { userId: funding.recipientUserId })) !== "ALLOWED") throw new CollectionError("The professional can't receive payments yet (verification or bank account pending).");
     const payout = await tx.payoutAccount.findFirst({ where: { userId: funding.recipientUserId, provider: "PAYSTACK", status: "ACTIVE", subaccountCode: { not: null } }, orderBy: { verifiedAt: "desc" } });
     if (!payout) throw new CollectionError("The professional has no active payout account at the payment provider.");
+    if (resuming) {
+      if (open.subaccountCode !== payout.subaccountCode) throw new CollectionError("The payout account changed. Contact Finance before continuing.");
+      return { attempt: open, fresh: false };
+    }
     const platformShareMinor = funding.totalDueMinor - funding.milestoneAmountMinor;
     // Audit H2: the processor takes its fee from Kintovo's share. If that share can't cover the
     // expected fee, the processor could take it from the professional, so the payment is refused.
@@ -109,6 +123,7 @@ export async function initiateCollection(fundingId: string, actor: { id: string;
       subaccountCode: attempt.subaccountCode!, platformShareMinor: attempt.platformShareMinor, callbackUrl: options.callbackUrl,
       metadata: { kintovo_funding: fundingId, kintovo_attempt: attempt.id },
     });
+    if (result.reference !== attempt.reference) throw new CollectionError("Checkout reference could not be verified. Contact Finance before trying again.");
     if (result.alreadyInitialized) {
       await syncPaymentAttempt(attempt.id);
       return { attemptId: attempt.id, reference: attempt.reference, authorizationUrl: null };
@@ -116,6 +131,7 @@ export async function initiateCollection(fundingId: string, actor: { id: string;
     await db.paymentAttempt.updateMany({ where: { id: attempt.id, status: "CREATED" }, data: { status: "INITIALIZED", authorizationUrl: result.authorizationUrl } });
     return { attemptId: attempt.id, reference: attempt.reference, authorizationUrl: result.authorizationUrl };
   } catch (error) {
+    if (error instanceof CollectionError) throw error;
     if (isRetryable(error)) throw new CollectionError("The payment provider is unavailable. Please try again shortly.");
     await failAttempt(attempt.id, error instanceof Error ? error.message : "Rejected by the payment provider.");
     throw new CollectionError("The payment provider rejected this payment.");
@@ -145,25 +161,41 @@ export type SyncResult = { outcome: "UNCHANGED" | "PENDING" | "SUCCEEDED" | "FAI
 export async function syncPaymentAttempt(attemptId: string, options: { eventId?: string; now?: Date } = {}): Promise<SyncResult> {
   const now = options.now ?? new Date();
   const attempt = await db.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId } });
+  if (attempt.status === "AMOUNT_MISMATCH" || attempt.status === "REVERSED") {
+    const funding = await db.milestoneFunding.findUniqueOrThrow({ where: { id: attempt.fundingId } });
+    return { outcome: attempt.status === "REVERSED" ? "REVERSED" : "MISMATCH", fundingStatus: funding.status };
+  }
   const reported = await processor().verifyPayment(attempt.reference);
+  if (reported.reference !== attempt.reference) {
+    throw new CollectionError("The provider returned a different payment reference. Verification is incomplete.");
+  }
   const fundingNow = async () => (await db.milestoneFunding.findUniqueOrThrow({ where: { id: attempt.fundingId }, select: { status: true } })).status;
 
   if (reported.state === "SUCCEEDED") {
-    const mismatch = reported.amountMinor !== attempt.amountMinor || reported.assetCode !== attempt.assetCode || (attempt.subaccountCode !== null && reported.subaccountCode !== null && reported.subaccountCode !== attempt.subaccountCode);
+    const mismatch = reported.amountMinor !== attempt.amountMinor || reported.assetCode !== attempt.assetCode || !attempt.subaccountCode || reported.subaccountCode !== attempt.subaccountCode;
     if (mismatch) {
       await db.$transaction(async (tx) => {
+        await lockCollection(tx, attempt.fundingId);
+        const current = await tx.paymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } });
+        if (current.status === "AMOUNT_MISMATCH") return;
         const funding = await tx.milestoneFunding.findUniqueOrThrow({ where: { id: attempt.fundingId } });
-        await tx.paymentAttempt.update({ where: { id: attempt.id }, data: { status: "AMOUNT_MISMATCH", failureReason: "The processor reported a different amount, currency or settlement account." } });
-        for (const journal of suspenseEntries(factsOf(funding), reported.amountMinor ?? BigInt(0), `paystack-${attempt.reference}`, now)) await postJournalInTx(tx, journal);
+        if (!["SUCCEEDED", "DUPLICATE", "REVERSED"].includes(current.status)) {
+          await tx.paymentAttempt.update({ where: { id: attempt.id }, data: { status: "AMOUNT_MISMATCH", failureReason: "The processor reported a different amount, currency or settlement account." } });
+          if (reported.assetCode === attempt.assetCode && reported.amountMinor && reported.amountMinor > BigInt(0)) {
+            for (const journal of suspenseEntries(factsOf(funding), reported.amountMinor, `paystack-${attempt.reference}`, now)) await postJournalInTx(tx, journal);
+          }
+        }
         await tx.milestoneFunding.update({ where: { id: funding.id }, data: { holdReason: "PROVIDER_AMOUNT_MISMATCH" } });
         await tx.auditLog.create({ data: { action: "PAYMENT_PROVIDER_MISMATCH", entityType: "PaymentAttempt", entityId: attempt.id, metadata: { expectedMinor: attempt.amountMinor.toString(), reportedMinor: reported.amountMinor?.toString() ?? null, reportedAsset: reported.assetCode, subaccountMatches: reported.subaccountCode === attempt.subaccountCode } } });
       });
       return { outcome: "MISMATCH", fundingStatus: await fundingNow() };
     }
-    const outcome = await db.$transaction(async (tx): Promise<"SUCCEEDED" | "DUPLICATE"> => {
+    const outcome = await db.$transaction(async (tx): Promise<"SUCCEEDED" | "DUPLICATE" | "MISMATCH" | "REVERSED"> => {
       // One success per funding: serialise success handling for this funding (audit H1).
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`funding-success:${attempt.fundingId}`}))`;
+      await lockCollection(tx, attempt.fundingId);
       const current = await tx.paymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } });
+      if (current.status === "AMOUNT_MISMATCH") return "MISMATCH";
+      if (current.status === "REVERSED") return "REVERSED";
       if (current.status === "DUPLICATE") return "DUPLICATE";
       const other = current.status === "SUCCEEDED" ? null : await tx.paymentAttempt.findFirst({ where: { fundingId: attempt.fundingId, status: "SUCCEEDED", id: { not: attempt.id } }, select: { id: true } });
       let funding = await tx.milestoneFunding.findUniqueOrThrow({ where: { id: attempt.fundingId } });
@@ -203,12 +235,16 @@ export async function syncPaymentAttempt(attemptId: string, options: { eventId?:
     // Abandoned means the checkout was opened and not completed; the business may still finish it.
     // It only counts as failed after an hour, so a slow payer is not cut off. A late success is
     // still caught: by this sync, and before any new attempt is opened (initiateCollection).
-    if (now.getTime() - attempt.createdAt.getTime() > 60 * 60 * 1000) { await failAttempt(attempt.id, "Checkout abandoned.", "ABANDONED"); return { outcome: "ABANDONED", fundingStatus: await fundingNow() }; }
+    if (attempt.status === "ABANDONED" || now.getTime() - attempt.createdAt.getTime() > 60 * 60 * 1000) { await failAttempt(attempt.id, "Checkout abandoned.", "ABANDONED"); return { outcome: "ABANDONED", fundingStatus: await fundingNow() }; }
     return { outcome: "PENDING", fundingStatus: await fundingNow() };
   }
   if (reported.state === "REVERSED") {
     await db.$transaction(async (tx) => {
-      await tx.paymentAttempt.update({ where: { id: attempt.id }, data: { status: "REVERSED" } });
+      await lockCollection(tx, attempt.fundingId);
+      const changed = await tx.paymentAttempt.updateMany({
+        where: { id: attempt.id, status: { notIn: ["AMOUNT_MISMATCH", "REVERSED"] } }, data: { status: "REVERSED" },
+      });
+      if (!changed.count) return;
       await tx.milestoneFunding.update({ where: { id: attempt.fundingId }, data: { holdReason: "PAYMENT_REVERSED" } });
       await tx.auditLog.create({ data: { action: "PAYMENT_REVERSED", entityType: "PaymentAttempt", entityId: attempt.id, metadata: { note: "Finance review required; no automatic chargeback accounting." } } });
     });
@@ -247,7 +283,12 @@ async function createRefund(tx: Tx, attempt: PaymentAttempt, input: { idempotenc
   // Serialise refund requests for one payment so two concurrent requests can't over-refund.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`refund:${attempt.id}`}))`;
   const again = await tx.paymentRefund.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
-  if (again) return { row: again, full: false, created: false };
+  if (again) {
+    if (again.attemptId !== attempt.id || (input.amountMinor !== undefined && input.amountMinor !== again.amountMinor)) {
+      throw new CollectionError("This refund key already belongs to a different request.");
+    }
+    return { row: again, full: false, created: false };
+  }
   const taken = await tx.paymentRefund.aggregate({ where: { attemptId: attempt.id, status: { in: LIVE_REFUND } }, _sum: { amountMinor: true } });
   const already = taken._sum.amountMinor ?? BigInt(0);
   const remaining = attempt.amountMinor - already;
@@ -266,8 +307,17 @@ const formatKobo = (minor: bigint) => `NGN ${(minor / BigInt(100)).toLocaleStrin
  */
 export async function requestCollectionRefund(fundingId: string, input: { idempotencyKey: string; actorId: string; reason: string; amountMinor?: bigint }) {
   const refund = await db.$transaction(async (tx) => {
-    const existing = await tx.paymentRefund.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
-    if (existing) return existing;
+    const existing = await tx.paymentRefund.findUnique({
+      where: { idempotencyKey: input.idempotencyKey },
+      include: { attempt: { select: { fundingId: true, status: true } } },
+    });
+    if (existing) {
+      if (existing.attempt.fundingId !== fundingId || existing.attempt.status === "DUPLICATE" ||
+          (input.amountMinor !== undefined && input.amountMinor !== existing.amountMinor)) {
+        throw new CollectionError("This refund key already belongs to a different request.");
+      }
+      return existing;
+    }
     const funding = await tx.milestoneFunding.findUniqueOrThrow({ where: { id: fundingId } });
     assertNotEscrow(funding);
     if (!["COLLECTED", "PAID_TO_PROFESSIONAL"].includes(funding.status)) throw new CollectionError(`A refund needs a collected payment; this one is ${funding.status}.`);
@@ -287,9 +337,10 @@ export async function requestCollectionRefund(fundingId: string, input: { idempo
 export async function refundDuplicatePayment(attemptId: string, input: { idempotencyKey: string; actorId: string; reason: string }) {
   const refund = await db.$transaction(async (tx) => {
     const existing = await tx.paymentRefund.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
-    if (existing) return existing;
+    if (existing && existing.attemptId !== attemptId) throw new CollectionError("This refund key already belongs to a different request.");
     const attempt = await tx.paymentAttempt.findUniqueOrThrow({ where: { id: attemptId } });
     if (attempt.status !== "DUPLICATE") throw new CollectionError("Only a duplicate payment can be refunded this way.");
+    if (existing) return existing;
     const { row } = await createRefund(tx, attempt, input);
     await tx.auditLog.create({ data: { actorId: input.actorId, action: "PAYMENT_DUPLICATE_REFUND_REQUESTED", entityType: "PaymentRefund", entityId: row.id, metadata: { attemptId, amountMinor: row.amountMinor.toString() } } });
     return row;

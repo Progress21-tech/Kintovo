@@ -505,6 +505,10 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     paystack.setStatus(s.reference, "failed");
     assert.equal((await collections.syncPaymentAttempt(s.attemptId)).outcome, "FAILED");
     assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: f.id } })).status, "PAYMENT_FAILED");
+    paystack.setStatus(s.reference, "ongoing");
+    await assert.rejects(collections.initiateCollection(f.id, await ownerActor()), /still being checked/);
+    assert.equal(await db.paymentAttempt.count({ where: { fundingId: f.id } }), 1);
+    paystack.setStatus(s.reference, "failed");
     const retry = await collections.initiateCollection(f.id, await ownerActor());
     assert.notEqual(retry.reference, s.reference, "a fresh reference for the new attempt");
     paystack.pay(retry.reference);
@@ -522,6 +526,66 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     const resumed = await collections.initiateCollection(f.id, await ownerActor());
     assert.equal(resumed.reference, open.reference);
     assert.ok(resumed.authorizationUrl);
+  });
+
+  test("an open checkout cannot be reused while held or when the payment model changes", async () => {
+    const f = await dueFunding(40000);
+    const actor = await ownerActor();
+    const s = await collections.initiateCollection(f.id, actor);
+    await db.milestoneFunding.update({ where: { id: f.id }, data: { holdReason: "REVIEW" } });
+    await assert.rejects(collections.initiateCollection(f.id, actor), /on hold/);
+    await db.milestoneFunding.update({ where: { id: f.id }, data: { holdReason: null } });
+    await setSetting("payment_model", { model: "WALLET" });
+    try {
+      await assert.rejects(collections.initiateCollection(f.id, actor), /Direct payment is unavailable/);
+      paystack.pay(s.reference);
+      assert.equal((await collections.syncPaymentAttempt(s.attemptId)).outcome, "SUCCEEDED", "existing receipts still reconcile");
+    } finally {
+      await setSetting("payment_model", { model: "PAY_AFTER_APPROVAL" });
+    }
+  });
+
+  test("a missing split recipient is quarantined once, including concurrent verification and later success", async () => {
+    const f = await dueFunding(40000);
+    const s = await collections.initiateCollection(f.id, await ownerActor());
+    const recipient = paystack.txns.get(s.reference)!.subaccount;
+    paystack.pay(s.reference, { subaccount: null });
+    const verify = () => collections.syncPaymentAttempt(s.attemptId);
+    const results = await Promise.all([verify(), verify()]);
+    assert.deepEqual(results.map(r => r.outcome), ["MISMATCH", "MISMATCH"]);
+    paystack.pay(s.reference, { subaccount: recipient });
+    assert.equal((await verify()).outcome, "MISMATCH");
+    const row = await db.milestoneFunding.findUniqueOrThrow({ where: { id: f.id } });
+    assert.equal(row.status, "PAYMENT_INITIATED");
+    assert.equal(row.holdReason, "PROVIDER_AMOUNT_MISMATCH");
+    assert.equal((await ledger(f.id)).by("SUSPENSE"), -f.totalDueMinor);
+    assert.equal(await db.auditLog.count({ where: { entityId: s.attemptId, action: "PAYMENT_PROVIDER_MISMATCH" } }), 1);
+  });
+
+  test("foreign currency cannot be booked as naira and a reversal cannot reopen as success", async () => {
+    const f = await dueFunding(40000);
+    const s = await collections.initiateCollection(f.id, await ownerActor());
+    paystack.pay(s.reference, { currency: "USD" });
+    assert.equal((await collections.syncPaymentAttempt(s.attemptId)).outcome, "MISMATCH");
+    assert.equal((await ledger(f.id)).by("SUSPENSE"), n(0));
+
+    const other = await dueFunding(40000);
+    const r = await collections.initiateCollection(other.id, await ownerActor());
+    paystack.setStatus(r.reference, "reversed");
+    assert.equal((await collections.syncPaymentAttempt(r.attemptId)).outcome, "REVERSED");
+    paystack.pay(r.reference);
+    assert.equal((await collections.syncPaymentAttempt(r.attemptId)).outcome, "REVERSED");
+    await assert.rejects(collections.initiateCollection(other.id, await ownerActor()), /on hold/);
+  });
+
+  test("a different transaction reference cannot confirm a checkout", async () => {
+    const f = await dueFunding(40000);
+    const s = await collections.initiateCollection(f.id, await ownerActor());
+    paystack.pay(s.reference, { reference: "OTHER" });
+    await assert.rejects(collections.syncPaymentAttempt(s.attemptId), /different payment reference/);
+    assert.equal((await db.milestoneFunding.findUniqueOrThrow({ where: { id: f.id } })).status, "PAYMENT_INITIATED");
+    paystack.pay(s.reference, { reference: s.reference });
+    assert.equal((await collections.syncPaymentAttempt(s.attemptId)).outcome, "SUCCEEDED");
   });
 
   test("amount mismatch is held for review and parked in suspense", async () => {
@@ -545,6 +609,10 @@ describe("Stage 5B sandbox: Paystack and Prembly", { skip: !enabled && "DATABASE
     const partial = await collections.requestCollectionRefund(f.id, { idempotencyKey: `${run}-r1`, actorId: owner, reason: "Part of the scope was dropped.", amountMinor: n(2700000) });
     const same = await collections.requestCollectionRefund(f.id, { idempotencyKey: `${run}-r1`, actorId: owner, reason: "Part of the scope was dropped.", amountMinor: n(2700000) });
     assert.equal(same.id, partial.id, "the same request returns the same refund");
+    const reused = { idempotencyKey: `${run}-r1`, actorId: owner, reason: "Conflicting request" };
+    await assert.rejects(collections.requestCollectionRefund(f.id, { ...reused, amountMinor: n(1) }), /different request/);
+    await assert.rejects(collections.requestCollectionRefund("different-funding", reused), /different request/);
+    await assert.rejects(collections.refundDuplicatePayment("different-attempt", reused), /different request/);
     assert.equal(paystack.refundPosts - posts, 1, "Paystack was asked once");
     await assert.rejects(collections.requestCollectionRefund(f.id, { idempotencyKey: `${run}-r-too-much`, actorId: owner, reason: "x", amountMinor: attempt.amountMinor }), /must be more than zero/);
     const remote = paystack.refunds.find((r) => r.transaction_reference === attempt.reference)!;
